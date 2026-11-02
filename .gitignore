@@ -1,0 +1,14 @@
+*.aux
+*.dvi
+*.ddb*
+*.fdb*
+*.fls
+*.log
+*.pdf
+*.axu
+*.fdb_latexmk
+*.log
+*.fls
+*.pdf
+*.pdf
+*.toc
