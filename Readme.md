@@ -11,4 +11,16 @@ To build the document you need:
 
 # Releases
 Each stable release of the document can be found in the release section of github.
-Each release will contain a changelog and a compiled version of the release
+Each release contains a **changelog** and a **compiled version** of the document and each version
+has 3 field: **(MAJ.MIN.PAT)**:
+
+> [!NOTE]
+> **content** may be: chapter, section, subsection, paragraf.
+> starting version is 0.0.0
+
+- MAJOR (MAJ): a new **content** has been added and some already existent **content** may have
+been altered.
+- MINOR (MIN): no **content** has been added but the semantic meaning of some previous **content**
+may have been altered
+- PATCH (PAT): no **content** has been added and no there is no semantic change from previous version.
+The only acceptable change are the stylish changes in the **content**.
