@@ -6,4 +6,4 @@ all: $(SRC)
 	latexmk --output-format=pdf $(SRC) 
 
 clean:
-	rm -f *.dvi *.fdb* *.fls *.log *.aux *.toc $(OUT)
+	rm -f *.dvi *.fdb* *.fls *.log *.aux *.toc *.out $(OUT)
