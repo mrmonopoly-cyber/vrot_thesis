@@ -24,3 +24,7 @@ been altered.
 may have been altered
 - PATCH (PAT): no **content** has been added and no there is no semantic change from previous version.
 The only acceptable change are the stylish changes in the **content**.
+
+# Vault
+the directory **notes_vault** contains notes used for the report. As the name suggests **notes_vault**
+is a vault for [obsidian](https://obsidian.md/)

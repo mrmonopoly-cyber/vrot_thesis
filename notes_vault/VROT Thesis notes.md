@@ -1,0 +1,3 @@
+These are the notes for the vrot thesis.
+
+Chapter 1: [[Problem statement]]
