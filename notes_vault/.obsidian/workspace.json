@@ -4,21 +4,47 @@
     "type": "split",
     "children": [
       {
-        "id": "b6d3cc032e78f32d",
+        "id": "dad5fb8db9d46286",
         "type": "tabs",
         "children": [
           {
-            "id": "53a77f4c1a2dcbec",
+            "id": "73150c6ca7622233",
             "type": "leaf",
             "state": {
               "type": "markdown",
               "state": {
                 "file": "Problem statement.md",
                 "mode": "source",
-                "source": false
+                "source": false,
+                "backlinks": true,
+                "backlinkOpts": {
+                  "collapseAll": false,
+                  "extraContext": false,
+                  "sortOrder": "alphabetical",
+                  "showSearch": false,
+                  "searchQuery": "",
+                  "backlinkCollapsed": false,
+                  "unlinkedCollapsed": true
+                }
               },
               "icon": "lucide-file",
               "title": "Problem statement"
+            }
+          }
+        ]
+      },
+      {
+        "id": "df1cab0ce3729600",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "39a90690b1a8b077",
+            "type": "leaf",
+            "state": {
+              "type": "ghostty-terminal",
+              "state": {},
+              "icon": "terminal",
+              "title": "Ghostty"
             }
           }
         ]
@@ -168,9 +194,19 @@
               "icon": "lucide-list",
               "title": "Outline"
             }
+          },
+          {
+            "id": "4072cdbf84e346ec",
+            "type": "leaf",
+            "state": {
+              "type": "harper-sidebar-view",
+              "state": {},
+              "icon": "harper-logo",
+              "title": "Harper Grammar"
+            }
           }
         ],
-        "currentTab": 4
+        "currentTab": 5
       }
     ],
     "direction": "horizontal",
@@ -190,7 +226,7 @@
       "ghostty-terminal:Open terminal": false
     }
   },
-  "active": "53a77f4c1a2dcbec",
+  "active": "39a90690b1a8b077",
   "lastOpenFiles": [
     "Problem statement.md",
     "VROT Thesis notes.md"
