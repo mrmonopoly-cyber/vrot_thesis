@@ -4,11 +4,11 @@
     "type": "split",
     "children": [
       {
-        "id": "75e8bf663b4fa172",
+        "id": "b6d3cc032e78f32d",
         "type": "tabs",
         "children": [
           {
-            "id": "0a7ff174d03bd361",
+            "id": "53a77f4c1a2dcbec",
             "type": "leaf",
             "state": {
               "type": "markdown",
@@ -190,7 +190,7 @@
       "ghostty-terminal:Open terminal": false
     }
   },
-  "active": "0a7ff174d03bd361",
+  "active": "53a77f4c1a2dcbec",
   "lastOpenFiles": [
     "Problem statement.md",
     "VROT Thesis notes.md"

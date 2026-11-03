@@ -14,3 +14,17 @@
 *.toc
 *.out
 report.synctex.gz
+*.acn
+*.aux
+*.bcf
+*.fdb_latexmk
+*.fls
+*.glo
+*.ist
+*.log
+*.pdf
+*.run.xml
+*.toc
+*.xmpi
+
+main.synctex.gz

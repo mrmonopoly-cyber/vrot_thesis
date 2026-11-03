@@ -1,5 +1,5 @@
 ## Modern expectations:
-Nowday Software, also embedded, is inherently distributed and the testing methodology needs to take this into an account. But the embedded software grew a lot in size and in abstractions/layers in it. Because of this in many occasions bugs in such software are not related to the hardware but to the only software. 
+Nowaday Software's Systems, also embedded, is inherently distributed and the testing methodology needs to take this into an account. But the embedded software grew a lot in size and in number of abstractions/layers in it due to the increasing capacity of Flash memory of computing power of the embedded boards. Because of this there exists a lot of bugs in such embedded systems that are not dependent on the hardware. 
 ## Open problem:
 Testing of heterogeneous distributed embedded systems is notoriously complex. Although there are a lot of different tools a lot of them requires in various form to have the hardware or dramatically impact the development process or the software architecture. Most of the time this is acceptable and desirable but sometimes, especially with low quality or legacy software this is not possible.
 

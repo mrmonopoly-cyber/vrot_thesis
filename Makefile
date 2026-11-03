@@ -1,9 +1,11 @@
-SRC := report.tex
-OUT := report.pdf
+SRC := main.tex
+OUT := main.pdf
 
+ARTIFACTS := *.dvi *.fdb* *.fls *.log *.aux *.toc *.out $(OUT) \
+			 *.acn *.glo *.xml *.xmp *.xmpi *.bcf *.ist *.synctex.gz
 
 all: $(SRC)
 	latexmk --output-format=pdf $(SRC) 
 
 clean:
-	rm -f *.dvi *.fdb* *.fls *.log *.aux *.toc *.out $(OUT)
+	rm -f $(ARTIFACTS)

@@ -1,3 +1,3 @@
 make 
-evince ./report.pdf &
+evince ./main.pdf &
 vim .

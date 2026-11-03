@@ -1,0 +1,77 @@
+%!TEX TS-program = lualatex
+%!TEX encoding = UTF-8 Unicode
+
+\documentclass[%
+    language=english,
+    % italian or english (default) localization
+]{unipd-thesis-modern} % src: https://github.com/baronefr/unipd-thesis-modern
+%  print layout: two-sided with binding on the left
+
+
+% I recommend to validate/convert the PDF/A file with the following tool:
+% https://www.pdfforge.org/online/en/validate-pdfa
+
+
+%% (optional) to add a draft watermark, uncomment the following:
+%\usepackage[color={[gray]{0.85}}]{draftwatermark}
+%% NOTE: high values -> less visible
+
+% ToC customization
+\setlength{\cftbeforechapskip}{7pt} % there are more variables like this set in the template file
+\setcounter{tocdepth}{4} % ToC depth
+
+
+% titles
+\title{Simulation of hetereogeneus embedded systems through Linux rehosting, Live patching and Web Assembly}
+\thesisHeader{Department of Mathematics "Tullio Levi-Civita" \\Master Thesis in Computer Science}
+\academicYear{2025/2026}
+\graduationDate{11/12/2026} % (optional)
+
+% student
+\author{Alberto Damo}
+\studentId{2125764}
+
+% supervisor(s)Zürich
+\advisor{Prof. Tullio Vardanega}{University of Padua} % (mandatory)
+% \advisor{Prof. Albert Einstein}{University of Zürich} % (mandatory)
+% \coadvisor{Dr. Bruce Wayne}{University of Gotham} % (optional, comment to remove)
+% \otheradvisor{Prof. Paolino Paperino}{University of Padova} % (optional, comment to remove)
+% ^ NOTE: you can use optional arg to customize the label "Internal Supervisor"
+%   example:   \otheradvisor[The best supervisor!]{Prof. Paolino Paperino}{University of Padua}
+
+
+
+% dedication (comment line to remove)
+%\dedication{\textit{To my parents\\and friends}}
+
+
+% define custom symbols and shortcuts (optional)
+\input{custom-symbols}
+
+% bibliography file
+\addbibresource{refs.bib}
+
+%% SUGGESTION: to print only the cover page with larger fonts and without watermark, uncomment the following:
+%\begin{document}
+%    \makecover
+%\end{document}
+
+
+%% Some departments/schools still require the usage of the old logo.
+%% Uncomment the following to use it:
+%\useoldlogo
+
+
+\begin{document}
+    % cover, ToC, abstract
+    \frontmatter
+
+    % main content
+    \mainmatter
+
+    % chapters ---------
+    \input{chapters/1_overwiew/1_overview}
+
+    % glossary, bibliography, acknowledgements
+    \backmatter
+\end{document}
