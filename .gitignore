@@ -4,13 +4,11 @@
 *.fdb*
 *.fls
 *.log
-*.pdf
+main.pdf
 *.axu
 *.fdb_latexmk
 *.log
 *.fls
-*.pdf
-*.pdf
 *.toc
 *.out
 report.synctex.gz
@@ -21,8 +19,7 @@ report.synctex.gz
 *.fls
 *.glo
 *.ist
-*.log
-*.pdf
+*.ltitleog
 *.run.xml
 *.toc
 *.xmpi
