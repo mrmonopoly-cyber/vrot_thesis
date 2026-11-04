@@ -1,0 +1,1 @@
+Contrary to other type of software and embedded infrastructure can be challenging to test for many reasons. 

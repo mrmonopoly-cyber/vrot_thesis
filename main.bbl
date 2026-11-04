@@ -46,6 +46,122 @@
       \verb 10.1145/3368089.3417038
       \endverb
     \endentry
+    \entry{bellard2005qemu}{inproceedings}{}{}
+      \name{author}{1}{}{%
+        {{hash=4337d6f14dfa35071b858acc19f95129}{%
+           family={Bellard},
+           familyi={B\bibinitperiod},
+           given={Fabrice},
+           giveni={F\bibinitperiod}}}%
+      }
+      \list{location}{1}{%
+        {Anaheim, CA}%
+      }
+      \list{publisher}{1}{%
+        {USENIX Association}%
+      }
+      \strng{namehash}{4337d6f14dfa35071b858acc19f95129}
+      \strng{fullhash}{4337d6f14dfa35071b858acc19f95129}
+      \strng{fullhashraw}{4337d6f14dfa35071b858acc19f95129}
+      \strng{bibnamehash}{4337d6f14dfa35071b858acc19f95129}
+      \strng{authorbibnamehash}{4337d6f14dfa35071b858acc19f95129}
+      \strng{authornamehash}{4337d6f14dfa35071b858acc19f95129}
+      \strng{authorfullhash}{4337d6f14dfa35071b858acc19f95129}
+      \strng{authorfullhashraw}{4337d6f14dfa35071b858acc19f95129}
+      \field{sortinit}{B}
+      \field{sortinithash}{d7095fff47cda75ca2589920aae98399}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{booktitle}{2005 USENIX Annual Technical Conference (USENIX ATC 05)}
+      \field{month}{4}
+      \field{title}{{QEMU}, a Fast and Portable Dynamic Translator}
+      \field{year}{2005}
+      \verb{urlraw}
+      \verb https://www.usenix.org/conference/2005-usenix-annual-technical-conference/qemu-fast-and-portable-dynamic-translator
+      \endverb
+      \verb{url}
+      \verb https://www.usenix.org/conference/2005-usenix-annual-technical-conference/qemu-fast-and-portable-dynamic-translator
+      \endverb
+    \endentry
+    \entry{HALucinator}{article}{}{}
+      \name{author}{9}{}{%
+        {{hash=479ca1d484ab735f6aea4ad2161f97ab}{%
+           family={Clements},
+           familyi={C\bibinitperiod},
+           given={A},
+           giveni={A\bibinitperiod}}}%
+        {{hash=406575a282d9caa7d86cef4ca0cc88b6}{%
+           family={Gustafson},
+           familyi={G\bibinitperiod},
+           given={E},
+           giveni={E\bibinitperiod}}}%
+        {{hash=201f72a3e2e0e26246e2ffd6dabb3cd1}{%
+           family={Scharnowski},
+           familyi={S\bibinitperiod},
+           given={T},
+           giveni={T\bibinitperiod}}}%
+        {{hash=75434e571ccabbab53ac410d8e7a837b}{%
+           family={Grosen},
+           familyi={G\bibinitperiod},
+           given={P},
+           giveni={P\bibinitperiod}}}%
+        {{hash=db78fb9b20aa55dd016dbfb978094e2e}{%
+           family={Fritz},
+           familyi={F\bibinitperiod},
+           given={D},
+           giveni={D\bibinitperiod}}}%
+        {{hash=0c9d5a6fd559f783d78f813d6f9cd983}{%
+           family={Kruegel},
+           familyi={K\bibinitperiod},
+           given={C},
+           giveni={C\bibinitperiod}}}%
+        {{hash=6ce4d1089a0df61f38d1b06de89c6b4a}{%
+           family={Vigna},
+           familyi={V\bibinitperiod},
+           given={G},
+           giveni={G\bibinitperiod}}}%
+        {{hash=a23ea80417e72af2db2bae7789b902a3}{%
+           family={Bagchi},
+           familyi={B\bibinitperiod},
+           given={S},
+           giveni={S\bibinitperiod}}}%
+        {{hash=7a1444186e3bbf4998dad3262e59d172}{%
+           family={Payer},
+           familyi={P\bibinitperiod},
+           given={M.},
+           giveni={M\bibinitperiod}}}%
+      }
+      \name{editor}{1}{}{%
+        {{hash=37a6259cc0c1dae299a7866489dff0bd}{%
+           family={null},
+           familyi={n\bibinitperiod}}}%
+      }
+      \strng{namehash}{eafe53967e38f931f71aee1e0b035211}
+      \strng{fullhash}{34ae0a271c22834c4905ed6b893768f9}
+      \strng{fullhashraw}{34ae0a271c22834c4905ed6b893768f9}
+      \strng{bibnamehash}{eafe53967e38f931f71aee1e0b035211}
+      \strng{authorbibnamehash}{eafe53967e38f931f71aee1e0b035211}
+      \strng{authornamehash}{eafe53967e38f931f71aee1e0b035211}
+      \strng{authorfullhash}{34ae0a271c22834c4905ed6b893768f9}
+      \strng{authorfullhashraw}{34ae0a271c22834c4905ed6b893768f9}
+      \strng{editorbibnamehash}{37a6259cc0c1dae299a7866489dff0bd}
+      \strng{editornamehash}{37a6259cc0c1dae299a7866489dff0bd}
+      \strng{editorfullhash}{37a6259cc0c1dae299a7866489dff0bd}
+      \strng{editorfullhashraw}{37a6259cc0c1dae299a7866489dff0bd}
+      \field{extraname}{1}
+      \field{sortinit}{C}
+      \field{sortinithash}{4d103a86280481745c9c897c925753c0}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{journaltitle}{Proceedings of the 29th USENIX Security Symposium}
+      \field{title}{HALucinator: Firmware Re-hosting Through Abstraction Layer Emulation}
+      \verb{urlraw}
+      \verb https://par.nsf.gov/biblio/10250945
+      \endverb
+      \verb{url}
+      \verb https://par.nsf.gov/biblio/10250945
+      \endverb
+    \endentry
     \entry{clements2020halucinator}{inproceedings}{}{}
       \true{moreauthor}
       \true{morelabelname}
@@ -109,6 +225,7 @@
       \strng{authornamehash}{aada0be609be9904370bee297257a8e3}
       \strng{authorfullhash}{1e50d6e55125ab141d18d619944071d4}
       \strng{authorfullhashraw}{1e50d6e55125ab141d18d619944071d4}
+      \field{extraname}{2}
       \field{sortinit}{C}
       \field{sortinithash}{4d103a86280481745c9c897c925753c0}
       \field{labelnamesource}{author}
@@ -302,6 +419,79 @@
       \endverb
       \verb{eprint}
       \verb 2506.04038
+      \endverb
+    \endentry
+    \entry{marwedel2021embedded}{book}{}{}
+      \name{author}{1}{}{%
+        {{hash=170a7116ca4da57f511ddf48dadac2d1}{%
+           family={Marwedel},
+           familyi={M\bibinitperiod},
+           given={Peter},
+           giveni={P\bibinitperiod}}}%
+      }
+      \list{publisher}{1}{%
+        {Springer Nature}%
+      }
+      \strng{namehash}{170a7116ca4da57f511ddf48dadac2d1}
+      \strng{fullhash}{170a7116ca4da57f511ddf48dadac2d1}
+      \strng{fullhashraw}{170a7116ca4da57f511ddf48dadac2d1}
+      \strng{bibnamehash}{170a7116ca4da57f511ddf48dadac2d1}
+      \strng{authorbibnamehash}{170a7116ca4da57f511ddf48dadac2d1}
+      \strng{authornamehash}{170a7116ca4da57f511ddf48dadac2d1}
+      \strng{authorfullhash}{170a7116ca4da57f511ddf48dadac2d1}
+      \strng{authorfullhashraw}{170a7116ca4da57f511ddf48dadac2d1}
+      \field{sortinit}{M}
+      \field{sortinithash}{4625c616857f13d17ce56f7d4f97d451}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{title}{Embedded System Design: Embedded Systems Foundations of Cyber-Physical Systems, and the Internet of Things}
+      \field{year}{2021}
+    \endentry
+    \entry{renode}{article}{}{}
+      \name{author}{3}{}{%
+        {{hash=f563a826ea71912dc21901bede6cf9ff}{%
+           family={Speiser},
+           familyi={S\bibinitperiod},
+           given={Ferenc},
+           giveni={F\bibinitperiod}}}%
+        {{hash=9f2d41b457c6f61ef211986467c5b617}{%
+           family={Szalay},
+           familyi={S\bibinitperiod},
+           given={István},
+           giveni={I\bibinitperiod}}}%
+        {{hash=dd89e43010124d9a2100ed666965d5a2}{%
+           family={Fodor},
+           familyi={F\bibinitperiod},
+           given={Dénes},
+           giveni={D\bibinitperiod}}}%
+      }
+      \strng{namehash}{2cbacb3df77080c9784e392b89420a77}
+      \strng{fullhash}{2cbacb3df77080c9784e392b89420a77}
+      \strng{fullhashraw}{2cbacb3df77080c9784e392b89420a77}
+      \strng{bibnamehash}{2cbacb3df77080c9784e392b89420a77}
+      \strng{authorbibnamehash}{2cbacb3df77080c9784e392b89420a77}
+      \strng{authornamehash}{2cbacb3df77080c9784e392b89420a77}
+      \strng{authorfullhash}{2cbacb3df77080c9784e392b89420a77}
+      \strng{authorfullhashraw}{2cbacb3df77080c9784e392b89420a77}
+      \field{sortinit}{S}
+      \field{sortinithash}{b164b07b29984b41daf1e85279fbc5ab}
+      \field{labelnamesource}{author}
+      \field{labeltitlesource}{title}
+      \field{abstract}{In the automotive industry, the reduction of development costs is of key importance. The development of electrical hardware is an expensive, time-consuming process with a lot of development stages (e.g., prototyping, electrical testing, mechanical testing, lifecycle testing). There is a growing need to increase the cost-effectiveness of the development and testing phases of embedded software using virtualization. Using this method, less prototype manufacturing is necessary since the simulations allow for faster and more effective discovery of a large portion of possible faults without building a hardware prototype. Renode is an open source embedded system simulation framework that facilitates software-based testing. The main goal of this paper is to explore the usability of the framework for automotive applications.}
+      \field{issn}{2673-4591}
+      \field{journaltitle}{Engineering Proceedings}
+      \field{number}{1}
+      \field{title}{Embedded System Simulation Using Renode}
+      \field{volume}{79}
+      \field{year}{2024}
+      \verb{doi}
+      \verb 10.3390/engproc2024079052
+      \endverb
+      \verb{urlraw}
+      \verb https://www.mdpi.com/2673-4591/79/1/52
+      \endverb
+      \verb{url}
+      \verb https://www.mdpi.com/2673-4591/79/1/52
       \endverb
     \endentry
   \enddatalist
