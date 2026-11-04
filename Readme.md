@@ -8,6 +8,7 @@ To build the document you need:
 
 - [latexmk](https://mgeier.github.io/latexmk.html)
 - [make](https://www.gnu.org/software/make/)
+- [biber](https://en.wikipedia.org/wiki/Biber_(LaTeX))
 
 # Releases
 Each stable release of the document can be found in the release section of github.
