@@ -1,144 +1,78 @@
 \section{Context}
-In recent years, the embedded systems landscape has undergone a dramatic transformation. Driven
-by exponential increases in Flash memory capacity and microprocessor computing power, modern
-embedded devices are tasked with unprecedented responsibilities. Where microcontrollers were once
-relegated to simple, single-task operations, today’s embedded software features deep abstraction
-layers, and massive codebases capable of handling advanced connectivity and
-automation.
-As these systems grow in size and abstraction, the nature of system failures has also evolved.
-While physical defects and driver-level hardware interactions remain critical concerns, a
+Today’s embedded software features deep abstraction layers, and massive codebases
+capable of handling advanced connectivity and automation.
+While physical defects and driver level hardware interactions remain critical concerns, a
 substantial volume of bugs in modern embedded systems are entirely unrelated to the hardware.
 Instead, they stem directly from flaws in the pure software logic implementation such as state
 machine errors, algorithm defects, or incorrect data handling which are fundamentally independent
 of the underlying physical board.
 
-Furthermore, modern embedded software is often inherently distributed. Many modern
-products are complex systems composed of multiple interacting embedded
-boards communicating over various physical mediums (e.g., CAN, SPI, UART, or Ethernet).
-Consequently, testing methodology must evolve to account for this distributed nature.
-However, simulating the interaction between these different boards is exceptionally challenging
-due to the highly heterogeneous nature of embedded development lifecycles.
+Furthermore, modern embedded software is often inherently distributed. Many modern products are
+complex systems composed of multiple interacting embedded boards communicating over various
+physical mediums (e.g., CAN, SPI, UART, or Ethernet).
+Simulating the interaction between these boards is exceptionally challenging due to the highly
+heterogeneous nature of embedded development lifecycles.
+Within a single distributed product, constituent boards are often developed using entirely
+different methodologies ranging from manual, bare metal C implementations to vendor specific
+Real Time Operating Systems (RTOS), or even auto generated code from model based design tools
+like MATLAB Simulink. 
 
-Within a single distributed product, the constituent boards are often developed using entirely
-different methodologies. For instance, one board might rely on purely manual, bare-metal C
-implementation. A second board might be built
-atop a vendor-specific middleware or Real-Time Operating System (RTOS), while a third board’s
-logic might be entirely auto-generated using model-based design tools like MATLAB Simulink.
+This heterogeneity in implementation technologies and design styles creates a severe
+integration bottleneck \cite{edwards1997design, nasa2025porting}.
+Because the boards utilize such vastly different architectural paradigms, build systems, and
+hardware dependencies, they cannot easily interact in a unified software simulation environment.
+As a result, the current state of the art often forces engineers into a rigid dependency on the
+target hardware \cite{kim2020property}. System level integration and communication testing are
+effectively stalled until physical prototypes of all constituent boards are manufactured,
+distributed, and wired together, which introduces significant delays and limits the
+comprehensiveness of the verification process \cite{kim2020property, industrial2026prototyping}.
 
-This heterogeneity creates a severe integration bottleneck. Because these boards utilize vastly
-different build systems, architectural paradigms, and hardware dependencies, they cannot easily
-interact in a unified software simulation environment. As a result, the current state of the art
-forces engineers into a rigid dependency on physical hardware. System-level integration and
-communication testing are effectively stalled until physical prototypes of all constituent boards
-are manufactured, distributed, and wired together.
+The validation of these complex, logic heavy embedded systems traditionally relies on a highly
+stratified testing pipeline, often aligned with the systems engineering V model
+\cite{marwedel2021embedded}.
+Each stage of this pipeline offers different trade offs regarding abstraction, execution speed,
+and hardware dependency. These established firmware validation methodologies can be categorized 
+as follows:
 
-This reliance on hardware for validation is highly problematic. Hardware prototypes are often
-scarce, expensive, and unavailable during the early stages of the software development lifecycle.
-By forcing pure software logic and the complex, asynchronous interactions between distributed
-boards to be tested exclusively on the physical target, the industry conflates software debugging
-with hardware diagnostics, severely delaying time to market and increasing development costs.
-
-To provide a comprehensive overview of the current state of the art, it is necessary to examine
-how the industry currently attempts to validate these complex, logic-heavy embedded systems.
-The embedded software development lifecycle traditionally relies on a highly stratified testing
-pipeline, often aligned with the systems engineering V-model \cite{marwedel2021embedded}.
-Each stage of this pipeline offers different trade-offs regarding abstraction, execution speed,
-and hardware dependency. 
-
-In general to test an embedded software, the industry employs a variety of firmware validation
-methodologies. These approaches can be categorized as follows:
-
-\paragraph*{Model-in-the-Loop (MIL)}
-    At the earliest stages of development, Model-in-the-Loop (MIL) testing is utilized to validate the
+\paragraph*{Model In the Loop (MIL)}
+    At the earliest stages of development, Model In the Loop (MIL) testing is utilized to validate the
     mathematical and logical behavior of control algorithms before any actual C or C++ code is written.
     Tools such as MATLAB/Simulink are used to create block diagrams and state machines that represent
     both the software logic and the physical environment. 
 
-    \begin{itemize}
-        \item \textbf{Advantages:} MIL allows engineers to verify complex control theory and system
-            requirements at a high level of abstraction, catching fundamental design flaws early.
-        \item \textbf{Limitations:} MIL tests the \textit{design}, not the \textit{implementation}.
-            It operates in an idealized environment with floating-point precision and unlimited
-            resources, completely ignoring the realities of bare-metal memory constraints, pointer
-            arithmetic, and asynchronous hardware interrupts.
-    \end{itemize}
-
-\paragraph*{Software-in-the-Loop (SIL)}
-    Software-in-the-Loop (SIL) testing involves taking the actual source code (e.g., C/C++) written
+\paragraph*{Software In the Loop (SIL)}
+    Software In the Loop (SIL) testing involves taking the actual source code (e.g., C/C++) written
     for the embedded device and compiling it for a standard host operating system, such as a
     Linux x86\_64 PC. During SIL execution, the physical hardware peripherals and environmental
     inputs are replaced by software stubs or mock functions.
-    \begin{itemize}
-        \item \textbf{Advantages:} SIL provides immense execution speed and access to powerful
-        host-based debugging tools (like GDB, Valgrind, and AddressSanitizer).
-        It is theoretically the ideal environment for isolating and fixing pure software logic bugs.
-        \item \textbf{Limitations:} Traditional SIL requires the source code to be strictly
-        decoupled from the hardware. If the firmware contains hardcoded peripheral memory
-        addresses or deeply integrated hardware macros, it will crash on the host OS.
-    \end{itemize}
 
-\paragraph*{Processor-in-the-Loop (PIL)}
-    Processor-in-the-Loop (PIL) acts as a bridge between pure software testing and final hardware
-    validation. In PIL, the software is cross-compiled for the specific target microcontroller
+\paragraph*{Processor In the Loop (PIL)}
+    Processor In the Loop (PIL) acts as a bridge between pure software testing and final hardware
+    validation. In PIL, the software is cross compiled for the specific target microcontroller
     (e.g., ARM Cortex-M) and executed on an evaluation board containing that processor.
     However, the physical inputs and outputs are bypassed; instead, a host PC
     feeds simulated data into the processor over a debugging interface (like JTAG or UART).
-    \begin{itemize}
-        \item \textbf{Advantages:} PIL validates the specific effects of the target compiler and
-        the microprocessor's architecture (such as endianness, struct padding, and fixed-point math
-        behavior) without needing the final, fully assembled PCB.
-        \item \textbf{Limitations:} PIL fundamentally still requires physical silicon. It does not
-        solve the hardware bottleneck, as developers must still wait for processor evaluation
-        boards and set up physical debugging interfaces, making it difficult to scale across large,
-        geographically distributed software teams.
-    \end{itemize}
 
-\paragraph*{Full-System Instruction Set Emulation}
+\paragraph*{Full System Instruction Set Emulation}
     To achieve hardware independence without altering the target binary, engineers often turn to
-    full-system emulators like QEMU \cite{bellard2005qemu} or Renode \cite{renode}.
-    These tools use Dynamic Binary Translation (DBT) to translate the target Instruction Set
+    full system emulators like QEMU \cite{bellard2005qemu} or Renode \cite{renode}.
+    These tools use Dynamic Binary Translation (DBT) \cite{SCOTT2009761}
+    to translate the target Instruction Set
     Architecture (ISA) such as ARM, MIPS, or RISC-V into the host PC's ISA (x86\_64) on the fly,
     while simulating the microcontroller's internal state.
-    \begin{itemize}
-        \item \textbf{Advantages:} Emulators execute the exact binary that will be flashed to the
-        final device, providing high fidelity without requiring physical hardware or source code
-        modifications.
-        \item \textbf{Limitations:} Emulators require meticulously crafted ``machine models'' for
-        every specific microcontroller variant. Modeling the exact behavior of proprietary
-        peripherals, DMA controllers, and interrupt vectors is incredibly complex.
-    \end{itemize}
 
-\paragraph*{Firmware Rehosting and High-Level Emulation (HLE)}
-    Firmware rehosting via High-Level Emulation (HLE) sits conceptually between full-system 
-    emulation and SIL. Instead of executing full cycle-accurate peripheral models, HLE frameworks 
+\paragraph*{Firmware Rehosting and High Level Emulation (HLE)}
+    Firmware rehosting via High Level Emulation (HLE) sits conceptually between full system 
+    emulation and SIL. Instead of executing full cycle accurate peripheral models, HLE frameworks 
     like HALucinator \cite{HALucinator} intercept execution at the Hardware Abstraction 
     Layer (HAL) within the compiled binary. By identifying HAL function calls
     (e.g., \texttt{HAL\_UART\_Transmit}) 
-    and redirecting them to high-level, host-side models, this approach synthesizes the hardware 
+    and redirecting them to high level, host side models, this approach synthesizes the hardware 
     environment dynamically.
-    \begin{itemize}
-        \item \textbf{Advantages:} HLE achieves hardware independence without the grueling task of 
-        building complete machine models for every board. It executes unmodified target binaries 
-        and effectively decouples application logic from peripheral hardware.
-        \item \textbf{Limitations:} While abstracting the peripherals, state-of-the-art HLE tools 
-        still rely on underlying ISA emulators (like QEMU) to execute the firmware, retaining a 
-        rigid ISA dependency.
-    \end{itemize}
 
-\paragraph*{Hardware-in-the-Loop (HIL)}
-    Hardware-in-the-Loop (HIL) represents the final and most authoritative testing phase.
-    The fully compiled firmware is flashed onto the actual, production-ready Electronic Control
+\paragraph*{Hardware In the Loop (HIL)}
+    Hardware In the Loop (HIL) represents the final and most authoritative testing phase.
+    The fully compiled firmware is flashed onto the actual, production ready Electronic Control
     Unit (ECU). This ECU is connected to a sophisticated test rig that electrically synthesizes
-    the physical environment in real-time, injecting analog sensor data and monitoring actuator
+    the physical environment in real time, injecting analog sensor data and monitoring actuator
     outputs.
-    \begin{itemize}
-        \item \textbf{Advantages:} HIL is the only methodology that can definitively validate
-        real-time electrical behaviors, physical bus timing (e.g., CAN bus arbitration),
-        and hardware-software integration under realistic electrical loads.
-        \item \textbf{Limitations:} HIL rigs are exorbitant in cost, physically bulky,
-        and notoriously difficult to maintain. Because they rely on the final hardware,
-        they could arrive at the very end of the development lifecycle. When pure software logic
-        bugs are caught at the HIL stage, diagnosing them is painfully slow, as engineers
-        lack the deep software introspection available on a host PC, transforming minor logic
-        errors into major project delays.
-    \end{itemize}
