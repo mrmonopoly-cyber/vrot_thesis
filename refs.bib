@@ -16,15 +16,6 @@
     doi={10.1109/rtcsa58653.2023.00010}
 }
 
-@misc{kirchner2025generating,
-    title={Generating Automotive Code: Large Language Models for Software Development and Verification in Safety-Critical Systems},
-    author={Kirchner, S. and Knoll, A. C.},
-    year={2025},
-    eprint={2506.04038},
-    archivePrefix={arXiv},
-    doi={10.48550/arxiv.2506.04038}
-}
-
 @inproceedings{clements2020halucinator,
     title={HALucinator: Firmware Rehosting Through Abstraction Layer Emulation},
     author={Clements, Abraham A and Gustafson, Eric and Scharnowski, Tobias and Grosen, Paul and Fritz, David and Lucas, Christopher and Wiser, Kevin and Zhao, Zheng and Doup{\'e}, Adam and Ahn, Gail-Joon and others},
@@ -83,48 +74,6 @@
     publisher={Springer Nature}
 }
 
-@article{HALucinator,
-    place = {Country unknown/Code not available},
-    title = {HALucinator: Firmware Re-hosting Through Abstraction Layer Emulation},
-    url = {https://par.nsf.gov/biblio/10250945},
-    abstractNote = {Given the increasing ubiquity of online embedded devices,
-        analyzing their firmware is important to security,
-        privacy,
-        and safety. The tight coupling between hardware and firmware and the diversity found in embedded systems makes it hard to perform dynamic analysis on firmware. However,
-        firmware developers regularly develop code using abstractions,
-        such as Hardware Abstraction Layers (HALs),
-        to simplify their job. We leverage such abstractions as the basis for the re-hosting and analysis of firmware. By providing high-level replacements for HAL functions (a process termed High-Level Emulation – HLE),
-        we decouple the hardware from the firmware. This approach works by first locating the library functions in a firmware sample,
-        through binary analysis,
-        and then providing generic implementations of these functions in a full-system emulator. We present these ideas in a prototype system,
-        HALucinator,
-        able to re-host firmware,
-        and allow the virtual device to be used normally. First,
-        we introduce extensions to existing library matching techniques that are needed to identify library functions in binary firmware,
-        to reduce collisions,
-        and for inferring additional function names. Next,
-        we demonstrate the re-hosting process,
-        through the use of simplified handlers and peripheral models,
-        which make the process fast,
-        flexible,
-        and portable between firmware samples and chip vendors. Finally,
-        we demonstrate the practicality of HLE for security analysis,
-        by supplementing HALucinator with the American Fuzzy Lop fuzzer,
-        to locate multiple previously-unknown vulnerabilities in firmware middleware libraries.},
-    journal = {Proceedings of the 29th USENIX Security Symposium},
-    author = {Clements,
-        A and Gustafson,
-        E and Scharnowski,
-        T and Grosen,
-        P and Fritz,
-        D and Kruegel,
-        C and Vigna,
-        G and Bagchi,
-        S and Payer,
-        M.},
-    editor = {null} }
-
-
 @article{edwards1997design,
   title={Design of embedded systems: Formal models, validation, and synthesis},
   author={Edwards, Stephen and Lavagno, Luciano and Lee, Edward A and Sangiovanni-Vincentelli, Alberto},
@@ -138,14 +87,14 @@
 }
 
 @article{nasa2025porting,
-  title={Porting NASA cFS Flight Software Framework to Safety-Critical Microcontrollers},
-  author={Zhu, Xiaoyong and others},
-  journal={Electronics (MDPI)},
-  volume={15},
-  number={5},
-  pages={1020},
-  year={2025},
-  doi={10.3390/2079-9292/15/5/1020}
+    author = {Wu, Qi and Xin, Mingrui},
+    year = {2026},
+    month = {02},
+    pages = {1020},
+    title = {Porting NASA cFS Flight Software Framework to Safety Microcontroller TMS570 with FreeRTOS},
+    volume = {15},
+    journal = {Electronics},
+    doi = {10.3390/electronics15051020}
 }
 
 @inproceedings{kim2020property,
@@ -165,28 +114,22 @@
   year={2026}
 }
 
-@incollection{SCOTT2009761,
-    title = {15 - Run-time Program Management},
-    booktitle = {Programming Language Pragmatics (Third Edition)},
-    publisher = {Morgan Kaufmann},
-    edition = {Third Edition},
-    address = {Boston},
-    pages = {761-816},
-    year = {2009},
-    isbn = {978-0-12-374514-9},
-    doi = {https://doi.org/10.1016/B978-0-12-374514-9.00026-4},
-    url = {https://www.sciencedirect.com/science/article/pii/B9780123745149000264},
-    author = {Michael L. Scott}
-}
-
-@article{broy2006challenges,
-  title={Challenges in automotive software engineering},
-  author={Broy, Manfred},
-  journal={Proceedings of the 28th international conference on Software engineering (ICSE)},
-  pages={33--42},
-  year={2006},
-  organization={ACM},
-  doi={10.1145/1136124.1136129}
+@inproceedings{broy2006challenges,
+    author = {Broy, Manfred},
+    title = {Challenges in automotive software engineering},
+    year = {2006},
+    isbn = {1595933751},
+    publisher = {Association for Computing Machinery},
+    address = {New York, NY, USA},
+    url = {https://doi.org/10.1145/1134285.1134292},
+    doi = {10.1145/1134285.1134292},
+    abstract = {The amount of software in cars grows exponentially. Driving forces of this development are cheaper and more powerful hardware and the demand for innovations by new functions. The rapid increase of software and software based functionality brings various challenges (see [21], [23], [25], [26]) for the automotive industries, for their organization, key competencies, processes, methods, tools, models, product structures, division of work, logistics, maintenance, and long term strategies. From a software engineering perspective, the automotive industry is an ideal and fascinating application domain for advanced techniques. Although the automotive industry may adopt general results and solutions from the software engineering body of knowledge gained in other domains, the specific constraints and domain specific requirements in the automotive industry ask for individual solutions and bring various challenges for automotive software engineering. In cars we find literally all interesting problems and challenging issues of software and systems engineering.},
+    booktitle = {Proceedings of the 28th International Conference on Software Engineering},
+    pages = {33–42},
+    numpages = {10},
+    keywords = {automotive software engineering, embedded systems, model driven development},
+    location = {Shanghai, China},
+    series = {ICSE '06}
 }
 
 @inproceedings{li2009effective,
@@ -196,7 +139,7 @@
   pages={253--262},
   year={2009},
   organization={ACM},
-  doi={10.1145/1629911.1629955}
+  doi={10.1145/1629335.1629362}
 }
 
 @book{grenning2011test,
@@ -214,13 +157,14 @@
 }
 
 @inproceedings{kramer2015autosar,
-  title={Automotive software engineering: AUTOSAR virtual functional bus simulation},
-  author={Kramer, Simon and others},
-  booktitle={2015 IEEE International Symposium on Systems Engineering (ISSE)},
-  pages={411--415},
-  year={2015},
-  organization={IEEE},
-  doi={10.1109/SysEng.2015.7302488}
+    author = {Schreiner, Dietmar and Goschka, Karl},
+    year = {2007},
+    month = {08},
+    pages = {635 - 641},
+    title = {A component model for the AUTOSAR virtual function bus},
+    volume = {2},
+    isbn = {0-7695-2870-8},
+    doi = {10.1109/COMPSAC.2007.12}
 }
 
 @book{black2009systemc,
@@ -228,4 +172,46 @@
   author={Black, David C and Donovan, Jack and Bunton, Bill and Keerthi, Anna},
   year={2009},
   publisher={Springer Science \& Business Media}
+}
+
+@article{karsai2003model,
+  title={Model-integrated development of embedded software},
+  author={Karsai, Gabor and Sztipanovits, Janos and Ledeczi, Akos and Bapty, Ted},
+  journal={Proceedings of the IEEE},
+  volume={91},
+  number={1},
+  pages={145--164},
+  year={2003},
+  publisher={IEEE},
+  doi={10.1109/JPROC.2002.805824}
+}
+
+@inbook{caspi2003guidelines,
+    title = {SCADE: Synchronous Design and Validation of Embedded Control Software},
+    author = {Berry, Gérard},
+    year = {2007},
+    month = {08},
+    pages = {19-33},
+    isbn = {978-1-4020-6253-7},
+    doi = {10.1007/978-1-4020-6254-4_2}
+}
+
+@inproceedings{scharnowski2022fuzzware,
+  title={Fuzzware: Using precise MMIO modeling for effective firmware fuzzing},
+  author={Scharnowski, Tobias and others},
+  booktitle={31st USENIX Security Symposium (USENIX Security 22)},
+  pages={1239--1256},
+  year={2022}
+}
+
+@article{isermann1999hardware,
+  title={Hardware-in-the-loop simulation for the design and testing of engine-control systems},
+  author={Isermann, Rolf and Schaffnit, J and Sinsel, S},
+  journal={Control Engineering Practice},
+  volume={7},
+  number={5},
+  pages={643--653},
+  year={1999},
+  publisher={Elsevier},
+  doi={10.1016/S0967-0661(98)00205-6}
 }
