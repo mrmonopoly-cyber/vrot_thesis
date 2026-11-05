@@ -17,16 +17,6 @@ different methodologies ranging from manual, bare metal C implementations to ven
 Real Time Operating Systems (RTOS), or even auto generated code from model based design tools
 like MATLAB Simulink. 
 
-This heterogeneity in implementation technologies and design styles creates a severe
-integration bottleneck \cite{edwards1997design, nasa2025porting}.
-Because the boards utilize such vastly different architectural paradigms, build systems, and
-hardware dependencies, they cannot easily interact in a unified software simulation environment.
-As a result, the current state of the art often forces engineers into a rigid dependency on the
-target hardware \cite{kim2020property}. System level integration and communication testing are
-effectively stalled until physical prototypes of all constituent boards are manufactured,
-distributed, and wired together, which introduces significant delays and limits the
-comprehensiveness of the verification process \cite{kim2020property, industrial2026prototyping}.
-
 The validation of these complex, logic heavy embedded systems traditionally relies on a highly
 stratified testing pipeline, often aligned with the systems engineering V model
 \cite{marwedel2021embedded}.
@@ -41,10 +31,47 @@ as follows:
     both the software logic and the physical environment. 
 
 \paragraph*{Software In the Loop (SIL)}
-    Software In the Loop (SIL) testing involves taking the actual source code (e.g., C/C++) written
-    for the embedded device and compiling it for a standard host operating system, such as a
-    Linux x86\_64 PC. During SIL execution, the physical hardware peripherals and environmental
-    inputs are replaced by software stubs or mock functions.
+    Software-in-the-Loop (SIL) testing involves taking the actual source code (e.g., C/C++)
+    written for the embedded device and compiling it for a standard host operating system,
+    such as a Linux x86\_64 PC. During SIL execution, the physical hardware peripherals and
+    environmental inputs are replaced by software stubs or mock functions.
+    SIL provides immense execution speed and access to powerful host-based debugging tools
+    (such as GDB, Valgrind, and AddressSanitizer), making it theoretically the ideal environment
+    for isolating pure software logic bugs. 
+
+    In practice, achieving SIL execution requires the adoption of specific technologies and
+    architectural paradigms, which generally fall into three categories:
+
+    \begin{itemize}
+        \item \textbf{Mocking and Unit Testing Frameworks:} For bare-metal and legacy C codebases,
+            developers typically rely on unit testing frameworks combined with mock generators
+            (e.g., Unity and CMock). These tools utilize dependency injection to replace
+            hardware-specific function calls (such as register writes) with controllable
+            software stubs. While effective for isolated testing, executing these
+            frameworks on a host PC (often referred to as dual-target execution) requires strict
+            architectural decoupling. This forces developers to manually refactor massive
+            amounts of legacy code simply to isolate the business logic from the hardware
+            dependencies \cite{grenning2011test}.
+
+        \item \textbf{Standardized Automotive Middleware (AUTOSAR):} In highly regulated
+            industries like automotive, SIL is achieved through strict adherence to standardized
+            software architectures, most notably AUTOSAR (AUTomotive Open System ARchitecture).
+            AUTOSAR relies on a Virtual Functional Bus (VFB) that strictly abstracts software
+            components from the underlying microcontroller hardware \cite{furer2010autosar}.
+            While the VFB allows application logic to be compiled and simulated natively on a host
+            PC \cite{kramer2015autosar}, it completely dictates the development lifecycle.
+            Boards developed outside the AUTOSAR standard cannot natively integrate into this SIL
+            environment, severely limiting its utility in highly heterogeneous systems.
+
+        \item \textbf{Transaction-Level Modeling (SystemC):} For highly complex systems,
+            engineers often use SystemC, a C++ class library designed to model hardware and
+            software co-design at a higher abstraction level.
+            SystemC allows for Transaction-Level Modeling (TLM), simulating the communication
+            between software and hardware components on a host PC. However, SystemC requires
+            engineers to rewrite or heavily adapt their embedded C code into C++ models,
+            making it a design-stage simulation tool rather than a direct execution environment
+            for unmodified bare-metal target binaries \cite{black2009systemc}.
+    \end{itemize}
 
 \paragraph*{Processor In the Loop (PIL)}
     Processor In the Loop (PIL) acts as a bridge between pure software testing and final hardware
