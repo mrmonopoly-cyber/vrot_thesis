@@ -25,3 +25,5 @@ report.synctex.gz
 *.xmpi
 
 main.synctex.gz
+*.bbl
+*.blg
