@@ -1,59 +1,71 @@
 % contains also explanation and gap
 \section{Open Problem}
 
-This heterogeneity in implementation technologies and design styles creates a severe
+This heterogeneity in implementation technologies and design styles creates a significant
 integration bottleneck \cite{edwards1997design, nasa2025porting}.
 Because constituent boards utilize such vastly different architectural paradigms, build systems, and
-hardware dependencies, they cannot easily interact in a unified software simulation environment.
-As a result, the current state of the art often forces engineers into a rigid dependency on the
-target hardware \cite{kim2020property}. System-level integration and communication testing are
-effectively stalled until physical prototypes of all constituent boards are manufactured,
-distributed, and wired together, which introduces significant delays and limits the
+hardware dependencies, they may not easily interact in a unified software simulation environment.
+Consequently, the lack of a unified simulation environment often constrains engineers to rely on the
+physical target hardware \cite{kim2020property}. System-level integration and communication testing are
+frequently delayed until physical prototypes of all constituent boards are manufactured,
+distributed, and wired together, which introduces delays and limits the
 comprehensiveness of the verification process \cite{kim2020property, industrial2026prototyping}.
 
 The overarching goal in modern validation is to test the software of these distributed embedded 
-systems without relying on physical hardware. However, a gap remains: the embedded software 
+systems in simulation, without relying on physical hardware. This push toward virtual validation 
+is driven by the fact that software environments scale significantly better than physical test rigs 
+in terms of provisioning time and hardware costs, facilitating wider integration into automated 
+Continuous Integration (CI) pipelines \cite{kim2020property}. Furthermore, virtual environments 
+inherently offer superior observability (e.g., full memory introspection) and allow for non-destructive 
+fault injection, which is difficult to achieve safely on physical hardware \cite{industrial2026prototyping}. 
+
+However, despite this strong motivation for simulation, a gap remains: the embedded software 
 industry lacks a unified, scalable approach to virtually validate the interactions of heterogeneous 
 systems. The crux of the problem is that existing virtual validation methodologies each impose strict 
 uniformity requirements either in development workflow, software architecture, or hardware simulation 
-models that a heterogeneous distributed system containing legacy boards inherently cannot meet.
+models that a heterogeneous distributed system containing legacy boards inherently may not meet.
 
-Pure software and model-based approaches fail at the system level because they demand strict 
-architectural compliance. For instance, testing via MATLAB/Simulink requires the entire system 
-to follow a specific model-based development workflow, which immediately excludes legacy or 
-hand-written C codebases. Similarly, traditional Software-in-the-Loop (SIL) demands the adoption 
-of common middleware (e.g., AUTOSAR) or deep source code refactoring to inject hardware mocks. 
+Pure software and model-based approaches encounter significant limitations at the system level 
+because they demand strict architectural compliance. For instance, testing via MATLAB/Simulink requires 
+the entire system to follow a specific model-based development workflow, which immediately excludes 
+legacy or hand-written C codebases. Similarly, traditional Software-in-the-Loop (SIL) demands the 
+adoption of common middleware (e.g., AUTOSAR) or deep source code refactoring to inject hardware mocks. 
 In a distributed product where constituent boards mix auto-generated code, vendor-locked RTOS 
 applications, and legacy bare-metal C, enforcing a unified SIL mocking architecture or a single 
 middleware standard across the entire system is practically and economically unfeasible \cite{broy2006challenges}.
 
-Conversely, execution-based approaches fail because they demand exhaustive hardware simulation models. 
-Full-system emulators like QEMU \cite{bellard2005qemu} and Renode \cite{renode} execute the target 
-binary, but they require developers to build and configure precise machine models for the target 
-microcontroller. Even recent advancements in Firmware Rehosting, such as the HALucinator framework 
-\cite{clements2020halucinator}, still rely on underlying binary translators and require real hardware 
-simulation at the instruction set level. If a heterogeneous distributed system incorporates an ARM 
-Cortex-M4, a RISC-V core, and an older proprietary DSP, simulating their interaction requires 
-provisioning distinct, ISA-specific machine models. If a legacy board utilizes a commercial 
-off-the-shelf MCU that lacks an existing open-source model, these emulation approaches are completely stalled.
+Conversely, execution-based approaches utilizing full-system emulators like QEMU
+\cite{bellard2005qemu} and Renode \cite{renode} provide highly mature, stable solutions for
+executing target binaries, provided the target microcontroller is already supported by their
+respective ecosystems. However, their scalability across heterogeneous systems remains constrained
+by the requirement for exhaustive hardware simulation models. If a distributed system incorporates
+a commercial off-the-shelf MCU or a proprietary DSP that lacks an existing open-source machine
+model, extending these emulators to support the new hardware is notoriously difficult. Developing
+a custom machine model requires deep hardware expertise and represents an engineering-intensive
+and highly expensive task, which can stall the emulation approach.
+
+Even advanced Firmware Rehosting techniques, such as High-Level Emulation (HLE) via the HALucinator 
+framework \cite{clements2020halucinator}, fail to fully resolve this bottleneck. While HALucinator 
+successfully abstracts peripheral behaviors by intercepting Hardware Abstraction Layer (HAL) calls, 
+it still fundamentally relies on QEMU as its underlying execution engine. Consequently, it inherits 
+the exact same rigid dependency on the target's Instruction Set Architecture (ISA), failing to provide 
+a truly ISA-agnostic execution environment for heterogeneous systems.
 
 Furthermore, even if machine models were available for every heterogeneous board, attempting to 
 simulate their asynchronous communication by running multiple isolated emulators concurrently is 
 highly problematic. Bridging virtualized serial buses (e.g., CAN, SPI, or UART) across separate, 
-ISA-specific emulator instances introduces massive computational overhead and severe timing 
+ISA-specific emulator instances introduces substantial computational overhead and timing 
 non-determinism \cite{li2009effective}. The synchronization artifacts generated by the host 
 operating system attempting to manage multiple heavy emulation threads make it nearly impossible 
 to consistently validate the asynchronous software logic of the embedded network \cite{li2009effective}.
 
 Because there is no universally adopted, ISA-agnostic software execution environment capable of natively
-hosting these disparate firmware binaries side-by-side, developers face significant hurdles when attempting to
+hosting these disparate firmware binaries side by side, developers face significant hurdles when attempting to
 virtualize system-level integration. 
 
 Consequently, the open problem can be defined as follows:
-\textbf{Currently, there is no commonly defined strategy to simulate and validate distributed,
-heterogeneous embedded systems—particularly their complex software logic and asynchronous
-inter-board communications—without either relying on physical hardware prototypes or demanding
-exhaustive, ISA-specific emulator models.}
-As a result, the validation of system-level interactions is often forced into the
-Hardware-in-the-Loop (HIL) phase, problematically conflating pure software logic debugging with
-physical hardware integration \cite{kim2020property}.
+\textbf{Currently, there is no commonly defined strategy to simulate and validate distributed, heterogeneous 
+embedded systems particularly their complex software logic and asynchronous inter-board communications without 
+either relying on physical hardware prototypes or demanding exhaustive, ISA-specific emulator models.} 
+As a result, the validation of system-level interactions is often forced into the Hardware-in-the-Loop 
+(HIL) phase, problematically conflating pure software logic debugging with physical hardware integration \cite{kim2020property}.
