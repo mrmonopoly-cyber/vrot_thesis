@@ -2405,4 +2405,56 @@
     <bcf:citekey order="28" intorder="1">clements2020halucinator</bcf:citekey>
     <bcf:citekey order="29" intorder="1">li2009effective</bcf:citekey>
     <bcf:citekey order="30" intorder="1">li2009effective</bcf:citekey>
-    <bcf:citekey order="31" intorder="1">kim2020property</bcf:citekey>
+    <bcf:citekey order="31" intorder="1">zaddach2014avatar</bcf:citekey>
+    <bcf:citekey order="31" intorder="2">feng2020p2im</bcf:citekey>
+    <bcf:citekey order="32" intorder="1">kim2020property</bcf:citekey>
+    <bcf:citekey order="32" intorder="2">engblom2012simics</bcf:citekey>
+    <bcf:citekey order="33" intorder="1">hunt1999detours</bcf:citekey>
+    <bcf:citekey order="34" intorder="1">lee2008cyber</bcf:citekey>
+    <bcf:citekey order="35" intorder="1">lee2008cyber</bcf:citekey>
+    <bcf:citekey order="36" intorder="1">lamport1978time</bcf:citekey>
+    <bcf:citekey order="37" intorder="1">clements2020halucinator</bcf:citekey>
+    <bcf:citekey order="38" intorder="1">gerstlauer2009electronic</bcf:citekey>
+    <bcf:citekey order="39" intorder="1">gerstlauer2009electronic</bcf:citekey>
+  </bcf:section>
+  <!-- SORTING TEMPLATES -->
+  <bcf:sortingtemplate name="nty">
+    <bcf:sort order="1">
+      <bcf:sortitem order="1">presort</bcf:sortitem>
+    </bcf:sort>
+    <bcf:sort order="2" final="1">
+      <bcf:sortitem order="1">sortkey</bcf:sortitem>
+    </bcf:sort>
+    <bcf:sort order="3">
+      <bcf:sortitem order="1">sortname</bcf:sortitem>
+      <bcf:sortitem order="2">author</bcf:sortitem>
+      <bcf:sortitem order="3">editor</bcf:sortitem>
+      <bcf:sortitem order="4">translator</bcf:sortitem>
+      <bcf:sortitem order="5">sorttitle</bcf:sortitem>
+      <bcf:sortitem order="6">title</bcf:sortitem>
+    </bcf:sort>
+    <bcf:sort order="4">
+      <bcf:sortitem order="1">sorttitle</bcf:sortitem>
+      <bcf:sortitem order="2">title</bcf:sortitem>
+    </bcf:sort>
+    <bcf:sort order="5">
+      <bcf:sortitem order="1">sortyear</bcf:sortitem>
+      <bcf:sortitem order="2">year</bcf:sortitem>
+    </bcf:sort>
+    <bcf:sort order="6">
+      <bcf:sortitem order="1">volume</bcf:sortitem>
+      <bcf:sortitem literal="1" order="2">0</bcf:sortitem>
+    </bcf:sort>
+  </bcf:sortingtemplate>
+  <!-- DATALISTS -->
+  <bcf:datalist section="0"
+                name="nty/global//global/global/global"
+                type="entry"
+                sortingtemplatename="nty"
+                sortingnamekeytemplatename="global"
+                labelprefix=""
+                uniquenametemplatename="global"
+                labelalphanametemplatename="global"
+                namehashtemplatename="global">
+  </bcf:datalist>
+</bcf:controlfile>
