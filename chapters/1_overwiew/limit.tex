@@ -1,1 +1,49 @@
 \section{limits}
+
+While the proposed Compiled-SIL architecture aims to resolve critical bottlenecks in system-level 
+integration, it is essential to establish clear boundaries for this research. This thesis focuses on 
+proving the fundamental viability of the architectural model rather than delivering a commercial-grade 
+software product. Consequently, the following limitations are explicitly acknowledged:
+
+\paragraph*{1. Proof-of-Concept Implementation}
+This thesis does not aim to provide a complete, out-of-the-box validation framework capable of 
+supporting all existing embedded boards or toolchains. The developed framework serves as an 
+architectural scaffolding a proof of concept designed strictly to demonstrate the feasibility of 
+dynamic peripheral attachment, ISA abstraction, and inter-board routing.
+
+\paragraph*{2. Constraint to 32-bit Architectures}
+The scope of this research is deliberately restricted to 32-bit microcontroller architectures 
+(e.g., standard ARM Cortex-M or RISC-V 32 target profiles), which represent the vast majority of 
+heterogeneous edge nodes in distributed embedded systems. Supporting 64-bit target firmwares is 
+excluded, as translating a 64-bit address space into the isolated memory sandbox of an intermediate 
+representation introduces significant complexities regarding pointer truncation, data serialization, 
+and memory mapping that fall outside the scope of this baseline architecture.
+
+\paragraph*{3. Exclusion of Real-Time Operating Systems (RTOS)}
+Because the primary objective of this thesis is to establish the functional architecture and 
+deliberately defers advanced temporal modeling, the framework currently cannot reliably execute 
+firmware that relies on strict, cycle-accurate time control. Therefore, the execution of Real-Time 
+Operating Systems (RTOS) which depend on precise timer interrupts (the RTOS tick) for task 
+scheduling and context switching is outside the scope of this work. The validation will focus on 
+bare-metal logic, state machines, and asynchronous event loops.
+
+\paragraph*{4. Foundational Peripheral Subset}
+To validate the modular abstraction of hardware components, the implementation will focus only 
+on a foundational subset of embedded peripherals (e.g., basic timers, UART, and CAN transceivers). 
+The thesis does not attempt to provide an exhaustive library of complex electronic components 
+(such as Ethernet MACs, advanced DMA controllers, or complex display drivers), as the implemented 
+subset is mathematically sufficient to prove the viability of the Virtual Bus (VBus) topology and 
+data flow.
+
+\paragraph*{5. Microarchitectural Blindness}
+As noted in the architectural trade-offs, abstracting the firmware from its target ISA means the 
+framework is fundamentally blind to silicon-level execution faults. The simulation is not designed 
+to catch microarchitectural bugs such as target-specific memory alignment faults, pipeline stalls, 
+or hardware-specific floating-point unit (FPU) quirks.
+
+\paragraph*{6. A Complementary Methodology, Not a Replacement}
+Finally, this framework is not intended to replace existing, highly mature validation solutions. 
+QEMU remains strictly superior for exact hardware validation, and traditional SIL remains optimal 
+for pure algorithmic verification. The proposed Compiled-SIL architecture is designed to sit 
+alongside these tools as a complementary methodology, specifically targeting the gap in 
+system-level integration and asynchronous inter-board communication.
