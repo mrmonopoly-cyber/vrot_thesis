@@ -1,1 +1,57 @@
 \section{Objective}
+
+While the ideal solution requires a comprehensive environment capable of handling complex temporal 
+synchronization, building such a system requires a robust architectural foundation.
+Therefore, the objective of this thesis is strictly focused on establishing the functional and
+architectural baseline of the Compiled-SIL framework. 
+
+By bounding the scope to structural and architectural challenges which are highly controllable 
+and foundational this work deliberately defers advanced timing heuristics to future research. 
+The simulation time in this thesis is bounded only by a real-time execution window, after which 
+the simulation pauses. The core contribution is to design and implement the architecture that makes 
+hardware-independent simulation possible.
+
+Specifically, this thesis aims to define and demonstrate the following architectural pillars, 
+each designed to neutralize a specific limitation of current validation methodologies:
+
+\textbf{1. The Universal Execution Core}
+\begin{itemize}
+    \item \textbf{Selection of the Intermediate Representation (IR):} Define the specific universal, 
+    low-level IR that will serve as the agnostic bridge. \textit{Objective achieved:} By executing 
+    an IR, the framework entirely removes the dependency on the target's Instruction Set Architecture (ISA), 
+    overcoming the primary scalability limitation of hardware emulators.
+    \item \textbf{Compilation Methodology:} Establish the toolchain required to compile the original 
+    firmware sources into this chosen IR. \textit{Objective achieved:} This methodology proves 
+    that the firmware can be translated and tested without altering the original source code, effectively 
+    resolving the invasive refactoring bottleneck of traditional SIL.
+\end{itemize}
+
+\textbf{2. The Virtual Hardware Abstraction}
+\begin{itemize}
+    \item \textbf{Abstract Board and Component Definition:} Define the structural boundaries of an 
+    abstract embedded board and outline how to programmatically define abstract components (e.g., UART, CAN). 
+    \textit{Objective achieved:} These definitions establish exactly how to create the modular 
+    simulation environment, providing a standardized software sandbox to replace rigid hardware models.
+    \item \textbf{Dynamic Attachment:} Detail the mechanism for attaching these abstract components 
+    to the main board's memory space at runtime. \textit{Objective achieved:} This attachment protocol 
+    defines and models the data flow within the simulation, enabling the dynamic interception and routing 
+    of hardware calls to virtualized endpoints.
+    \item \textbf{Execution Mechanics:} Define the runtime mechanics of how an abstract board is 
+    commanded to run within the host environment.
+\end{itemize}
+
+\textbf{3. Network Topology and Observability}
+\begin{itemize}
+    \item \textbf{Virtual Bus (VBus) and Peripheral Linking:} Define a software-abstracted communication 
+    bus (VBus) and establish how an attached abstract component interfaces with it. \textit{Objective achieved:} 
+    The VBus defines the asynchronous inter-board communication medium, while the linking mechanism allows 
+    engineers to model the exact physical network topology. Together, they solve the system-level integration bottleneck.
+    \item \textbf{Simulation State Introspection:} Define the API and mechanisms required to read the 
+    internal state of the simulation during the paused execution window, proving the feasibility of 
+    deep observability.
+\end{itemize}
+
+By fulfilling these objectives, this thesis will provide the complete architectural scaffolding 
+required to run distributed, heterogeneous embedded software in a hardware-independent virtual 
+environment. This proposes a solution to the isolation, compatibility, and 
+communication bottlenecks, setting the stage for future integration of work-based temporal models.
