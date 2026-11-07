@@ -23,7 +23,7 @@ and memory mapping that fall outside the scope of this baseline architecture.
 Because the primary objective of this thesis is to establish the functional architecture and 
 deliberately defers advanced temporal modeling, the framework currently cannot reliably execute 
 firmware that relies on strict, cycle-accurate time control. Therefore, the execution of Real-Time 
-Operating Systems (RTOS), which depend on precise timer interrupts (the RTOS tick) for task 
+Operating Systems (RTOSs), which depend on precise timer interrupts (the RTOS tick) for task 
 scheduling and context switching, is outside the scope of this work. The validation will focus on 
 bare-metal logic, state machines, and asynchronous event loops.
 
@@ -42,8 +42,17 @@ to catch microarchitectural bugs such as target-specific memory alignment faults
 or hardware-specific floating-point unit (FPU) quirks.
 
 \paragraph*{6. A Complementary Methodology, Not a Replacement}
-Finally, this framework is not intended to replace existing, highly mature validation solutions. 
+This framework is not intended to replace existing, highly mature validation solutions. 
 QEMU remains strictly superior for exact hardware validation, and traditional SIL remains optimal 
 for pure algorithmic verification. The proposed Compiled-SIL architecture is designed to serve as a 
 complementary methodology, specifically targeting the gap in system-level integration and 
 asynchronous inter-board communication.
+
+\paragraph*{7. Reliance on Host OS Scheduling (Deferred Causal Determinism)}
+This proof-of-concept utilizes standard host OS threads 
+and processes to execute the abstract boards asynchronously. Consequently, the execution 
+is subject to the non-deterministic scheduling of the underlying operating system. 
+Enforcing strict causal event ordering across these free-running threads, which would 
+require a dedicated virtual time controller, is deliberately deferred to future work. 
+The current implementation prioritizes architectural feasibility and binary isolation over 
+execution synchronization.
