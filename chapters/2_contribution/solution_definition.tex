@@ -11,8 +11,9 @@ specific technological problems must be solved to satisfy the framework's object
 the selection of a specific software stack to solve them. Specifically, this strategy narrows the 
 solution space to a standard Linux host environment, utilizing WebAssembly (Wasm) as the universal 
 execution medium, \texttt{clang} as the compiler frontend, a configuration-driven plugin system for 
-hardware abstraction, and DWARF symbols for state introspection. Furthermore, standard Linux thread 
-synchronization mechanisms are utilized to govern the real-time execution windows and pause states 
+hardware abstraction, and DWARF symbols for state introspection. Furthermore, standard Linux process 
+synchronization mechanisms\textbf{\cite{stevens2013advanced}}
+are utilized to govern the real-time execution windows and pause states 
 defined in the architectural boundaries.
 
 By defining this specific stack, the thesis addresses the conceptual bottlenecks of system-level 
@@ -22,8 +23,9 @@ integration through highly standardized, user-space software mechanisms.
 The primary objective of the Universal Execution Core is to abstract away the firmware's dependency 
 on the target Instruction Set Architecture (ISA) without triggering the invasive refactoring 
 bottleneck typical of traditional SIL environments. The problem to be solved is fundamentally one of 
-translation and isolation: how can C/C++ firmware be translated for a standard host OS 
-safely, while maintaining the structural integrity of the original application logic?
+translation and isolation: how can legacy firmware be translated for a standard host OS safely,
+while maintaining the structural integrity of the original application logic, regardless of
+the source language?
 
 \paragraph*{Selection of the Intermediate Representation}
 Executing bare-metal embedded logic directly on a Linux host introduces severe stability risks. 
@@ -42,15 +44,16 @@ safeguarding the host environment. By acting as this secure, ISA-agnostic bridge
 the requirement for a universal execution medium.
 
 \paragraph*{Compilation Methodology and Translation Bottlenecks}
-Because the vast majority of embedded firmware is written in C and C++, requiring developers to port 
-their codebase to a different language or heavily annotate it with simulation macros violates the 
-goal of seamless integration. To resolve the compilation bottleneck, the strategy relies on the 
-\textbf{LLVM/\texttt{clang}} compiler toolchain \cite{lattner2004llvm}. 
+By utilizing the \textbf{LLVM} compiler infrastructure \cite{lattner2004llvm},
+the framework is fundamentally language-agnostic, capable of compiling modern embedded languages
+(such as Rust) directly into WebAssembly. However, because the vast majority of legacy embedded
+firmware is written in C and C++, requiring developers to port their codebase to a new language
+violates the goal of seamless integration.
 
-By redirecting the build target to WebAssembly family (\texttt{wasm32}), the framework 
-attempts to compile the unmodified business logic directly into the IR. However, seamlessly 
-translating highly hardware-dependent C code into an ISA-agnostic Wasm module presents three 
-primary compilation bottlenecks that the framework must dynamically resolve:
+Therefore, the framework utilizes \texttt{clang} as the LLVM frontend to compile the unmodified
+C/C++ business logic directly into the IR. Seamlessly translating this highly hardware-dependent
+legacy code into an ISA-agnostic Wasm module presents three primary compilation bottlenecks that
+the framework must dynamically resolve:
 
 \begin{itemize}
     \item \textbf{Inline Assembly Instructions:} Embedded firmware frequently utilizes inline assembly 
@@ -95,17 +98,22 @@ to seamlessly attach these components to the isolated Wasm firmware at runtime.
 \paragraph*{The Configuration-Driven Plugin Strategy}
 To solve the hardware abstraction bottleneck, the strategy eliminates monolithic simulator binaries 
 entirely. Instead, the framework adopts a highly modular, configuration-driven plugin architecture. 
-In this paradigm, every single hardware entity—whether it is a main execution Board, a peripheral 
-Component, or a Virtual Bus (VBus)—is decoupled into an independent, dynamically loadable plugin. 
+In this paradigm, every single hardware entity, whether it is a main execution Board, a peripheral 
+Component, or a Virtual Bus (VBus), is decoupled into an independent, dynamically loadable plugin. 
 
 This strategy requires that each simulated entity consists of two complementary elements:
 \begin{itemize}
-    \item \textbf{The Shared Library (\texttt{.so}):} A native host binary containing the actual 
-    behavioral logic (e.g., the C/C++ code simulating a UART shift register or a CAN arbitration 
-    state machine).
-    \item \textbf{The Descriptor (\texttt{.cfg}):} A standardized configuration file that defines 
-    the plugin’s metadata, defining what the plugin is and explicitly mapping how its logic should 
-    be utilized by the core simulation orchestrator.
+        \item \textbf{The Shared Library (\texttt{.so}):}
+            A native host binary containing the actual behavioral logic.
+            Because the framework relies on standard dynamic loading (ABI compatibility),
+            these plugins are completely language-agnostic. A component simulating a UART shift
+            register or a CAN state machine can be written in C, C++, or modern memory-safe
+            languages such as Rust, provided it exports the standardized interface.
+
+        \item \textbf{The Descriptor (\texttt{.cfg}):}
+            A standardized configuration file that
+            defines the plugin’s metadata, defining what the plugin is and explicitly mapping how
+            its logic should be utilized by the core simulation orchestrator.
 \end{itemize}
 
 By dividing the architecture into generic plugin interfaces, the problem of hardware modeling 
@@ -119,26 +127,34 @@ capable of defining the boundaries of these abstract components.
 
 \paragraph*{Defining the Abstract Board}
 In traditional full-system emulation, a "machine model" must replicate the exact silicon-level 
-wiring, memory maps, and interrupt controllers of the physical microcontroller. In contrast, the 
-Compiled-SIL strategy defines an \textit{Abstract Board} by strictly decoupling the firmware 
-payload from the execution engine. 
+wiring, memory maps, and interrupt controllers of the physical microcontroller within rigid C/C++ 
+source code. In contrast, the Compiled-SIL strategy defines an \textit{Abstract Board} by strictly 
+decoupling the firmware payload from the execution engine. 
 
 Rather than the board plugin managing its own execution, the Board plugin's \texttt{.so} file 
 contains only the compiled firmware logic, formatted and prepared specifically for the simulator. 
-It is the central simulator orchestrator that takes responsibility for instantiating the 
-WebAssembly runtime, loading the firmware payload into the secure sandbox, and managing the 
-execution window. This architecture ensures that the board plugin remains a lightweight, logic-only 
-container, while the complex mechanics of sandbox management remain centralized within the agnostic 
-host framework.
+Complementing this, the board's \texttt{.cfg} descriptor explicitly maps the firmware's execution 
+architecture. Using a generalized schema, this descriptor defines the firmware's state entry points, 
+its exposed interrupt handlers, the memory regions allocated for virtual hardware mapping, and the 
+explicit dependency tree of external peripheral plugins required by the board. 
+
+It is the central simulator orchestrator that parses this descriptor to instantiate the WebAssembly 
+runtime, link the required external components, load the firmware payload into the secure sandbox, 
+and manage the execution window. This architecture ensures that the board plugin remains a lightweight, 
+logic-only container, while the complex mechanics of sandbox management and dependency resolution 
+remain centralized within the agnostic host framework.
 
 \paragraph*{Defining Abstract Components}
 Similarly, the architecture requires a universal definition for hardware peripherals. An abstract 
 component must be defined in its \texttt{.cfg} file not by its physical silicon layout, but by its 
-software-facing boundaries. The strategic problem to be solved is establishing a generalized schema 
-that defines the component's exposed memory-mapped registers, its required interrupt vectors, and 
-its I/O hooks. By standardizing this definition, developers can write a generic plugin for a 
-sensor or transceiver and seamlessly integrate it into the simulation ecosystem, bypassing the need 
-to write complex, emulator-specific C models.
+high-level behavioral and data-exchange boundaries. The strategic problem to be solved is establishing 
+a generalized schema that deliberately abstracts away low-level silicon details, such as explicit 
+memory-mapped registers or hardware-specific interrupt vectors. Instead, the schema must define the 
+component through generic data interfaces (e.g., shared read/write memory pointers), state execution 
+hooks (e.g., initialization and main loops), and abstract event-driven triggers. By standardizing this 
+data-centric definition, developers can write a generic plugin for a sensor or transceiver focusing 
+purely on its logic, seamlessly integrating it into the simulation ecosystem while completely bypassing 
+the need to write complex, register-accurate hardware models.
 
 \paragraph*{The Software-Synthesized Interrupt Problem}
 A fundamental characteristic of embedded software is its reliance on hardware interrupts to handle 
@@ -211,7 +227,8 @@ firmware while execution is suspended.
 \paragraph*{The DWARF Introspection Strategy}
 By utilizing WebAssembly as the execution medium, the firmware's state is encapsulated
 entirely within the Wasm linear memory. To provide visibility into this sandbox,
-the framework's strategy relies on utilizing DWARF debugging symbols, standardized
+the framework's strategy relies on utilizing DWARF debugging symbols
+\textbf{\cite{dwarf2017standard}}, standardized
 structural metadata preserved during the Clang compilation process. The strategic
 choice to rely on DWARF satisfies the observability objective, as it provides the necessary
 semantic bridge between raw execution memory and human-readable software states without
