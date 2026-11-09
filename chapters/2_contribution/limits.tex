@@ -49,3 +49,14 @@ cycle-accurate instruction timing. The Wasm runtime executes the firmware logic 
 host CPU rather than adhering to a physical microcontroller's clock tree. Consequently, the
 framework is not designed to validate temporal bugs dependent on exact CPU clock cycles,
 such as precise delay loops or pipeline stalls.
+
+\paragraph*{7. Exclusion of Synchronous Hardware Traps}
+While the framework successfully synthesizes asynchronous hardware interrupts, it does not
+explicitly model synchronous CPU traps or hardware faults (e.g., memory access violations,
+undefined instructions, or software interrupts). Within this architecture, traps are considered a
+specialized variant of the established interrupt mechanism. Simulating them is technically
+feasible, either by deploying a dedicated peripheral plugin that monitors specific memory state
+changes, or by injecting inline hooks directly into the trap-inducing function calls.
+However, because the fundamental capability of safely preempting the WebAssembly execution flow
+and injecting context is already demonstrated by the asynchronous interrupt model, the explicit
+implementation of synchronous traps is deferred.
