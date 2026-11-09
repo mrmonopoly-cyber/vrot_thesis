@@ -73,19 +73,14 @@ primary compilation bottlenecks that the framework must dynamically resolve:
 \end{itemize}
 
 \paragraph*{The Requirement for a Non-Invasive Build Middleware}
-To satisfy the core thesis objective, these bottlenecks must be resolved without forcing the developer 
-to manually alter their source code. Therefore, the architectural strategy dictates the 
-requirement for a preprocessor middleware seamlessly integrated into the compilation pipeline. 
+To satisfy the core thesis objective, these syntax and linking bottlenecks must be dynamically resolved 
+before the compiler fully parses the abstract syntax tree, without forcing the developer to manually 
+alter their legacy source code. Therefore, the architectural strategy dictates the requirement for a 
+build-time preprocessor middleware seamlessly integrated into the compilation pipeline. 
 
 This mechanism must be capable of systematically stubbing target-specific assembly, redefining 
 embedded macros into harmless Wasm-compatible equivalents, and resolving missing physical linker globals 
 on the fly during compilation.
-
-
-
-
-
-
 
 \subsection{The Virtual Hardware Abstraction}
 The second architectural pillar addresses the Virtual Hardware Abstraction. To simulate distributed, 
@@ -122,30 +117,28 @@ network based on the provided configuration files.
 The immediate architectural problem within this plugin system is establishing a standardized structure 
 capable of defining the boundaries of these abstract components. 
 
-\begin{itemize}
-    \item \textbf{Defining the Abstract Board}
-        In traditional full-system emulation, a "machine model" must replicate the exact silicon-level 
-        wiring, memory maps, and interrupt controllers of the physical microcontroller. In contrast, the 
-        Compiled-SIL strategy defines an \textit{Abstract Board} by strictly decoupling the firmware 
-        payload from the execution engine. 
+\paragraph*{Defining the Abstract Board}
+In traditional full-system emulation, a "machine model" must replicate the exact silicon-level 
+wiring, memory maps, and interrupt controllers of the physical microcontroller. In contrast, the 
+Compiled-SIL strategy defines an \textit{Abstract Board} by strictly decoupling the firmware 
+payload from the execution engine. 
 
-        Rather than the board plugin managing its own execution, the Board plugin's \texttt{.so} file 
-        contains only the compiled firmware logic, formatted and prepared specifically for the simulator. 
-        It is the central simulator orchestrator that takes responsibility for instantiating the 
-        WebAssembly runtime, loading the firmware payload into the secure sandbox, and managing the 
-        execution window. This architecture ensures that the board 
-        plugin remains a lightweight, logic-only container, while the complex mechanics of sandbox 
-        management remain centralized within the agnostic host framework.
+Rather than the board plugin managing its own execution, the Board plugin's \texttt{.so} file 
+contains only the compiled firmware logic, formatted and prepared specifically for the simulator. 
+It is the central simulator orchestrator that takes responsibility for instantiating the 
+WebAssembly runtime, loading the firmware payload into the secure sandbox, and managing the 
+execution window. This architecture ensures that the board plugin remains a lightweight, logic-only 
+container, while the complex mechanics of sandbox management remain centralized within the agnostic 
+host framework.
 
-    \item \textbf{Defining Abstract Components}
-        Similarly, the architecture requires a universal definition for hardware peripherals. An abstract 
-        component must be defined in its \texttt{.cfg} file not by its physical silicon layout, but by its 
-        software-facing boundaries. The strategic problem to be solved is establishing a generalized schema 
-        that defines the component's exposed memory-mapped registers, its required interrupt vectors, and 
-        its I/O hooks. By standardizing this definition, developers can write a generic plugin for a 
-        sensor or transceiver and seamlessly integrate it into the simulation ecosystem, bypassing the need 
-        to write complex, emulator-specific C models.
-\end{itemize}
+\paragraph*{Defining Abstract Components}
+Similarly, the architecture requires a universal definition for hardware peripherals. An abstract 
+component must be defined in its \texttt{.cfg} file not by its physical silicon layout, but by its 
+software-facing boundaries. The strategic problem to be solved is establishing a generalized schema 
+that defines the component's exposed memory-mapped registers, its required interrupt vectors, and 
+its I/O hooks. By standardizing this definition, developers can write a generic plugin for a 
+sensor or transceiver and seamlessly integrate it into the simulation ecosystem, bypassing the need 
+to write complex, emulator-specific C models.
 
 \paragraph*{The Software-Synthesized Interrupt Problem}
 A fundamental characteristic of embedded software is its reliance on hardware interrupts to handle 
@@ -175,49 +168,39 @@ firmware writing to a hardware register address) occurring deep inside the isola
 and bridge that trapped event to the external Linux middleware, all without requiring the firmware 
 developer to rewrite their source code to use custom simulation APIs.
 
-
-
-
-
 \subsection{Network Topology and Observability}
 The final architectural pillar addresses the orchestration of the broader distributed system. 
 Once individual firmwares are successfully sandboxed within abstract boards, the framework must 
 establish how these isolated entities communicate across a simulated network, and how engineers 
 can inspect their internal states during execution.
 
-\paragraph{Peripheral Linking and the Virtual Bus (VBus) Strategy}
+\paragraph*{Peripheral Linking and the Virtual Bus (VBus) Strategy}
 Simulating distributed embedded networks presents a significant architectural challenge: mitigating 
 tight coupling between simulated nodes. If abstract boards were engineered to transmit data 
 directly to one another, the simulation would suffer from severe synchronization dependencies, 
 reintroducing the bottlenecks that plague multi-emulator configurations. 
 
-\begin{itemize}
+\paragraph*{The VBus Middleware Strategy}
+To solve the board-to-board communication bottleneck, the architecture proposes the concept
+of a Virtual Bus (VBus). Strategically, the VBus is defined as a completely standalone
+external medium, inherently decoupled from any specific abstract board. 
 
-    \item \textbf{The VBus Middleware Strategy}
-        To solve the board-to-board communication bottleneck, the architecture proposes the concept
-        of a Virtual Bus (VBus). Strategically, the VBus is defined as a completely standalone
-        external medium, inherently decoupled from any specific abstract board. 
+When simulating a network topology, the embedded components of individual boards do not
+communicate directly with each other. Instead, the architectural strategy dictates that
+components link only to the VBus. By utilizing the VBus as an intermediary data broker,
+two different components on two different boards can share data asynchronously. This
+strategy satisfies the Chapter 1 objective of providing a scalable inter-board
+communication medium by isolating the internal execution loops of the boards from the
+external network mechanics.
 
-        When simulating a network topology, the embedded components of individual boards do not
-        communicate directly with each other. Instead, the architectural strategy dictates that
-        components link only to the VBus. By utilizing the VBus as an intermediary data broker,
-        two different components on two different boards can share data asynchronously. This
-        strategy satisfies the Chapter 1 objective of providing a scalable inter-board
-        communication medium by isolating the internal execution loops of the boards from the
-        external network mechanics.
-
-    \item \textbf{The Component Linking Problem}
-        Choosing this decoupled VBus strategy, however, introduces a distinct problem for the underlying 
-        implementation. Physical peripherals within a bare-metal board (such as a UART buffer) rely on 
-        strict memory addresses. To dynamically link a board's peripheral to an external VBus without 
-        hardcoding physical memory addresses, the framework's implementation must provide a generalized 
-        linking schema. The implementation must resolve how to connect generic, dynamically loaded 
-        components to specific memory regions of a target board at runtime, allowing them to share data 
-        and inject interrupts without requiring the component to possess hardcoded hardware knowledge.
-
-\end{itemize}
-
-
+\paragraph*{The Component Linking Problem}
+Choosing this decoupled VBus strategy, however, introduces a distinct problem for the underlying 
+implementation. Physical peripherals within a bare-metal board (such as a UART buffer) rely on 
+strict memory addresses. To dynamically link a board's peripheral to an external VBus without 
+hardcoding physical memory addresses, the framework's implementation must provide a generalized 
+linking schema. The implementation must resolve how to connect generic, dynamically loaded 
+components to specific memory regions of a target board at runtime, allowing them to share data 
+and inject interrupts without requiring the component to possess hardcoded hardware knowledge.
 
 \paragraph*{Simulation State Introspection via DWARF}
 The final objective of the architectural baseline is establishing deep simulation observability. 
@@ -225,27 +208,21 @@ Because the simulation time is bounded by a real-time execution window (after wh
 pauses), the framework must provide a mechanism to read and interpret the internal state of the 
 firmware while execution is suspended.
 
-\begin{itemize}
+\paragraph*{The DWARF Introspection Strategy}
+By utilizing WebAssembly as the execution medium, the firmware's state is encapsulated
+entirely within the Wasm linear memory. To provide visibility into this sandbox,
+the framework's strategy relies on utilizing DWARF debugging symbols, standardized
+structural metadata preserved during the Clang compilation process. The strategic
+choice to rely on DWARF satisfies the observability objective, as it provides the necessary
+semantic bridge between raw execution memory and human-readable software states without
+requiring invasive modifications to the embedded source code.
 
-    \item \textbf{The DWARF Introspection Strategy}
-        By utilizing WebAssembly as the execution medium, the firmware's state is encapsulated
-        entirely within the Wasm linear memory. To provide visibility into this sandbox,
-        the framework's strategy relies on utilizing DWARF debugging symbols, standardized
-        structural metadata preserved during the Clang compilation process. The strategic
-        choice to rely on DWARF satisfies the observability objective, as it provides the necessary
-        semantic bridge between raw execution memory and human-readable software states without
-        requiring invasive modifications to the embedded source code.
-
-    \item \textbf{The Opaque Memory Problem}
-        While DWARF provides the theoretical key to observability, this strategic choice poses a
-        specific challenge for the framework's implementation. To an external host observer,
-        the Wasm linear memory is merely a flat, opaque array of unstructured bytes. The
-        implementation must therefore design a mechanism capable of parsing the complex DWARF
-        symbol trees and mapping that metadata against the raw, flat Wasm sandbox memory geometry.
-        The implementation must successfully translate these symbols into concrete memory
-        coordinates to locate, read, and write exact variable values while the simulation is
-        suspended.
-
-\end{itemize}
-
-
+\paragraph*{The Opaque Memory Problem}
+While DWARF provides the theoretical key to observability, this strategic choice poses a
+specific challenge for the framework's implementation. To an external host observer,
+the Wasm linear memory is merely a flat, opaque array of unstructured bytes. The
+implementation must therefore design a mechanism capable of parsing the complex DWARF
+symbol trees and mapping that metadata against the raw, flat Wasm sandbox memory geometry.
+The implementation must successfully translate these symbols into concrete memory
+coordinates to locate, read, and write exact variable values while the simulation is
+suspended.
