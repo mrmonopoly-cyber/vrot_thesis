@@ -1,0 +1,150 @@
+\subsection{The Universal Execution Core}
+The primary objective of the Universal Execution Core is to abstract away the firmware's dependency 
+on the target Instruction Set Architecture (ISA) without triggering the invasive refactoring 
+bottleneck typical of traditional SIL environments. The problem to be solved is fundamentally one of 
+translation and isolation: how can legacy firmware be translated for a standard host OS 
+safely, while maintaining the structural integrity of the original application logic, regardless of 
+the source language?
+
+\paragraph*{Selection of the Intermediate Representation}
+Executing bare-metal embedded logic directly on a Linux host introduces severe stability risks. 
+Embedded software often manipulates raw memory addresses to interact with physical peripherals. 
+If compiled natively, a stray pointer intended for a hardware register could overwrite critical 
+host operating system memory (such as \texttt{glibc}), causing a segmentation fault that crashes 
+the entire simulation.
+
+To solve this isolation problem, the architecture selects \textbf{WebAssembly (Wasm)} as the 
+intermediate representation \cite{haas2017bringing}. WebAssembly addresses the stability requirement 
+by enforcing a strict Harvard architecture \cite{patterson2013computer}. Wasm strictly segregates 
+the executable instruction space from the data memory, instantiating the latter as a contiguous, 
+sandboxed linear byte array. Therefore, if the firmware attempts a dangerous memory write, the 
+action is mathematically confined within the boundaries of the Wasm linear memory sandbox, 
+safeguarding the host environment. By acting as this secure, ISA-agnostic bridge, Wasm satisfies 
+the requirement for a universal execution medium.
+
+\paragraph*{Compilation Methodology and Translation Bottlenecks}
+By utilizing the \textbf{LLVM} compiler infrastructure \cite{lattner2004llvm}, the framework is 
+fundamentally language-agnostic, capable of compiling modern embedded languages (such as Rust) 
+directly into WebAssembly. However, because the vast majority of legacy embedded firmware is written 
+in C and C++, requiring developers to port their codebase to a new language violates the goal of 
+seamless integration. 
+
+Therefore, the framework utilizes \texttt{clang} as the LLVM frontend to compile the unmodified C/C++ 
+business logic directly into the IR. Seamlessly translating this highly hardware-dependent legacy code 
+into an ISA-agnostic Wasm module presents three primary compilation bottlenecks that the framework 
+must dynamically resolve:
+
+\begin{itemize}
+    \item \textbf{Inline Assembly Instructions:} Embedded firmware frequently utilizes inline assembly 
+    (e.g., \texttt{asm("WFI")} for wait-for-interrupt or \texttt{NOP} for delays) embedded directly 
+    within the C functions. Because the Wasm target does not recognize ARM or RISC-V assembly instructions, 
+    the compiler throws fatal errors upon encountering them.
+    
+    \item \textbf{Compiler-Specific Extensions and Macros:} While unrecognized standard C attributes 
+    (e.g., \texttt{\_\_attribute\_\_((...))}) generally only produce compiler warnings, embedded 
+    codebases heavily rely on compiler-specific built-in extensions and syntactic sugar 
+    (e.g., \texttt{\_\_pure} as a shorthand for \texttt{\_\_attribute\_\_((pure))}, or \texttt{\_\_irq}). 
+    When the compilation target is switched to standard WebAssembly, these undefined macros and 
+    non-standard tokens cause fatal syntax and parsing errors.
+    
+    \item \textbf{Global Hardware Definitions and Linker Symbols:} Firmware relies on hardcoded 
+    memory-mapped register definitions (e.g., \texttt{\#define UART\_TX 0x40001000}) and global 
+    symbols traditionally provided by the physical hardware linker script (e.g., \texttt{\_sdata}, 
+    \texttt{\_estack}). Without the physical linker, referencing these globals results in memory 
+    faults and linking failures during the Wasm generation phase.
+\end{itemize}
+
+\paragraph*{The Requirement for a Non-Invasive Build Middleware}
+To satisfy the core thesis objective, these syntax and linking bottlenecks must be dynamically resolved 
+before the compiler fully parses the abstract syntax tree, without forcing the developer to manually 
+alter their legacy source code. Therefore, the architectural baseline dictates the requirement for a 
+build-time preprocessor middleware seamlessly integrated into the compilation pipeline. 
+
+This mechanism must be capable of systematically stubbing target-specific assembly, redefining 
+embedded macros into harmless Wasm-compatible equivalents, and resolving missing physical linker globals 
+on the fly during compilation.
+
+\subsection{The Virtual Hardware Abstraction}
+The second architectural pillar addresses the Virtual Hardware Abstraction. To simulate distributed, 
+heterogeneous systems without relying on physical prototypes, the Compiled-SIL framework must replace 
+the rigid, ISA-specific hardware models used in traditional emulators (like QEMU) with a scalable, 
+software-defined environment. 
+
+The primary requirement is defining an architecture that is simultaneously generic enough to support any 
+type of embedded peripheral (e.g., UART, CAN, Timers) or bus communication, yet structured enough 
+to seamlessly attach these components to the isolated Wasm firmware at runtime.
+
+\paragraph*{The Configuration-Driven Plugin Strategy}
+To solve the hardware abstraction bottleneck, the design eliminates monolithic simulator binaries 
+entirely. Instead, the framework adopts a highly modular, configuration-driven plugin architecture. 
+In this paradigm, every simulated entity is decoupled into an independent, dynamically loadable package. 
+This strategy requires that each component consists of two formalized elements:
+
+\begin{itemize}
+    \item \textbf{The Executable Payload (Shared Object \texttt{.so}):} A native host binary containing 
+    the actual behavioral logic. Because the framework relies on standard dynamic loading (ABI compatibility), 
+    these plugins are language-agnostic. A component simulating a hardware state machine can be written 
+    in C, C++, or modern memory-safe languages such as Rust, provided it exports the standardized interface.
+    \item \textbf{The Architectural Descriptor (Configuration \texttt{.cfg}):} A standardized metadata 
+    schema that defines the plugin's boundaries and explicitly maps how its logic should be utilized 
+    by the core simulation orchestrator.
+\end{itemize}
+
+By dividing the architecture into generic plugin interfaces, the problem of hardware modeling 
+transitions from a rigid software engineering task into a purely data-driven orchestration problem.
+
+\paragraph*{Defining the Abstract Board}
+In traditional full-system emulation, a "machine model" must replicate the exact silicon-level 
+wiring, memory maps, and interrupt controllers of the physical microcontroller within rigid C/C++ 
+source code. In contrast, the Compiled-SIL strategy defines an \textit{Abstract Board} by strictly 
+decoupling the firmware payload from the execution engine. 
+
+Rather than the board plugin managing its own execution, the Board's \texttt{.so} payload 
+contains only the compiled firmware logic. Complementing this, the board's \texttt{.cfg} descriptor 
+explicitly maps the firmware's execution architecture. Using a generalized schema, this descriptor 
+defines the firmware's state entry points, its exposed interrupt handlers, the memory regions allocated 
+for virtual hardware mapping, and the explicit dependency tree of external peripheral plugins required 
+by the board. 
+
+It is the central simulator orchestrator that parses this descriptor to instantiate the WebAssembly 
+runtime, link the required external components, load the firmware payload into the secure sandbox, 
+and manage the execution window. This ensures the board remains a lightweight container, while the 
+complex mechanics of sandbox management and dependency resolution remain centralized within the host framework.
+
+\paragraph*{Defining Abstract Components}
+Similarly, the architecture requires a universal definition for hardware peripherals. An abstract 
+component must be defined in its descriptor not by its physical silicon layout, but by its 
+high-level behavioral and data-exchange boundaries. 
+
+The implementation must therefore establish a generalized schema that deliberately abstracts away 
+low-level silicon details, such as explicit memory-mapped registers or hardware-specific interrupt vectors. 
+Instead, the schema must define the component through generic data interfaces (e.g., shared read/write 
+memory pointers), state execution hooks (e.g., initialization and main loops), and abstract event-driven 
+triggers. By standardizing this data-centric definition, developers can write a generic plugin focusing 
+purely on logic, bypassing the need to author complex, register-accurate hardware models.
+
+\paragraph*{The Software-Synthesized Interrupt Problem}
+A fundamental characteristic of embedded software is its reliance on hardware interrupts to handle 
+asynchronous events. In a physical microcontroller, a dedicated hardware unit (such as the NVIC in 
+ARM architectures) manages these signals and forces the CPU to jump to specific Interrupt Service 
+Routines (ISRs). 
+
+Abstracting the execution through WebAssembly completely removes this physical interrupt controller. 
+Because the Wasm environment possesses no inherent concept of hardware interrupts, the framework 
+must adopt a strategy of software-synthesized interrupts. This imposes a complex problem for the 
+implementation: the system must design a mechanism allowing external component plugins to asynchronously 
+signal the abstract board. The board's implementation must then safely interrupt the Wasm execution flow, 
+resolve the correct ISR, and inject that context into the sandbox without relying on a silicon-level controller.
+
+\paragraph*{Dynamic Attachment and Middleware Routing}
+Once the abstract board and its required components are defined, the final architectural 
+challenge is \textit{Dynamic Attachment}. The framework must establish a mechanism to intercept the 
+firmware’s hardware calls (executing within the Wasm sandbox) and route them to the appropriate 
+external peripheral plugin loaded in the host environment. 
+
+This decision introduces a distinct technical paradox: Wasm is explicitly designed to isolate execution 
+and prevent the binary from interacting with the host. Consequently, the implementation must resolve 
+how to seamlessly trap physical memory accesses (e.g., the firmware writing to a hardware register address) 
+occurring deep inside the isolated Wasm linear memory, and bridge that trapped event to the external Linux 
+middleware, all without requiring the firmware developer to rewrite their source code to use custom simulation APIs.
+
