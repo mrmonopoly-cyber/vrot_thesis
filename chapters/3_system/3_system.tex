@@ -107,3 +107,50 @@ unbounded loops and capping the total instruction count. Embedded firmware, whic
 entirely on infinite main loops (\texttt{while(1)}) and highly complex, long-running state
 machines, cannot pass the eBPF verifier without being completely rewritten into a purely
 event-driven architecture, rendering it unsuitable for unmodified binary execution.
+
+\subsection{Compilation Methodology}\label{subsec:compilation_methodology}
+
+The objective of the compilation methodology is to prove that the original, unmodified firmware
+can be translated into the virtual sandbox, thereby resolving the invasive refactoring bottleneck
+inherent to traditional Software-in-the-Loop (SIL) approaches. To achieve this, the firmware's
+build system is redirected from its original physical target compiler (e.g., ARM GCC) to the
+LLVM/Clang frontend \cite{lattner2004llvm}, utilizing the \texttt{--target=wasm32-wasi}
+compilation triple.
+
+Crucially, the entire firmware codebase, including the unmodified Hardware Abstraction Layer
+(HAL) and vendor-provided hardware headers, is compiled as a single entity.
+The compilation process relies on a specific set of compiler flags to bridge the gap between
+bare-metal execution and the Wasm/WASI environment:
+
+\begin{itemize}
+    \item \textbf{Execution Model (\texttt{-mexec-model=reactor}):} Standard WASI applications
+        are typically compiled as "commands" that execute a \texttt{main()} function and
+        immediately exit. However, embedded firmware operates on a continuous, infinite event
+        loop (\texttt{while(1)}). The \texttt{reactor} execution model instructs the compiler to
+        structure the Wasm module as a long-lived, reactive library. This allows the host runtime
+        to initialize the firmware and continually invoke its event loop or interrupt handlers
+        over time.
+    \item \textbf{Position Independent Code (\texttt{-fPIC}):} This flag ensures the generated
+        Wasm bytecode is position-independent, which is a prerequisite for compiling the firmware
+        into a dynamically loadable shared object.
+    \item \textbf{Debugging Symbols (\texttt{-g}):} The firmware is compiled with full DWARF
+        debugging information \cite{dwarf2017standard}. While not required for raw execution,
+        preserving these structural symbols is strictly necessary for fulfilling the
+        \textit{Simulation State Introspection} objective. The DWARF data provides the host
+        runtime with the exact memory layout of the firmware's variables and structs, enabling the
+        dynamic observability and memory introspection required for system-level debugging.
+\end{itemize}
+
+\paragraph*{Handling Proprietary Embedded Extensions}
+A significant challenge in compiling legacy bare-metal C code with a Wasm-targeted Clang compiler
+is the presence of proprietary, compiler-specific attributes and keywords
+(e.g., \texttt{\_\_irq}, \texttt{\_\_pure}, or \texttt{\_\_attribute\_\_((interrupt))}) commonly
+used in embedded toolchains. 
+
+To resolve these syntax incompatibilities without violating the requirement of zero source-code
+modification, the build process utilizes the Clang \texttt{-include} flag. This flag implicitly
+injects a custom compatibility header at the beginning of every compilation unit. Within this
+header, the proprietary embedded symbols and attributes are redefined as empty or standard
+C macros. Consequently, the Clang preprocessor automatically strips or neutralizes these
+hardware-specific compiler directives during the initial build phase, allowing the code to
+compile into Wasm seamlessly. 
