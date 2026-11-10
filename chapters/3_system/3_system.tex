@@ -4,3 +4,24 @@
 \newcommand{\includeSectionThird}[1]{\input{chapters/3_system/#1}}
 
 \chapter{Contribution}\label{ch:contribution}
+
+This chapter details the practical realization of the Compiled-SIL architecture proposed in
+Chapter \ref{ch:overview}. To transition from a theoretical model to a functional software
+framework, this section outlines the specific technologies, design patterns, and engineering
+methodologies utilized to construct the simulation environment. 
+
+Specifically, this chapter covers:
+\begin{itemize}
+    \item \textbf{Implementation Overview:} A breakdown of the core engine, the chosen
+        Intermediate Representation (IR), and the host runtime framework developed to isolate the
+        embedded firmware.
+    \item \textbf{Addressing the Open Problem:} How the chosen software architecture concretely
+        fulfills the foundational objectives of ISA-agnostic execution, dynamic peripheral
+        attachment, and asynchronous inter-board routing.
+    \item \textbf{Proof of Concept:} The specific firmware and hardware targets used to demonstrate
+        the system's viability, proving that unmodified source code can run securely within the
+        virtualized sandbox.
+    \item \textbf{Evaluation Methodology:} The metrics and testing strategies employed to validate
+        the framework's structural integrity, focusing on binary isolation
+        rather than cycle-accurate timing.
+\end{itemize}
