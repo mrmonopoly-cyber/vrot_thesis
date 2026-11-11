@@ -1,112 +1,147 @@
 \section{Context}
-Today’s embedded software features deep abstraction layers, and massive codebases
+Today’s embedded software features deep abstraction layers, and extensive codebases
 capable of handling advanced connectivity and automation.
 While physical defects and driver level hardware interactions remain critical concerns, a
-substantial volume of bugs in modern embedded systems are entirely unrelated to the hardware.
-Instead, they stem directly from flaws in the pure software logic implementation such as state
+substantial volume of bugs in modern embedded systems are unrelated to the hardware.
+Instead, they stem directly from flaws in the software logic implementation such as state
 machine errors, algorithm defects, or incorrect data handling which are fundamentally independent
 of the underlying physical board \cite{koopman2010better, ebert2009embedded}.
 
-Furthermore, modern embedded software is often inherently distributed. Many modern products are
-complex systems composed of multiple interacting embedded boards communicating over various
-physical mediums (e.g., CAN, SPI, UART, or Ethernet).
-Simulating the interaction between these boards is exceptionally challenging due to the highly
-heterogeneous nature of embedded development lifecycles.
-Within a single distributed product, constituent boards are often developed using entirely
-different methodologies ranging from manual, bare metal C implementations to vendor specific
-Real Time Operating Systems (RTOS), or even auto generated code from model based design tools
-like MATLAB Simulink. 
+Furthermore, modern embedded systems are often inherently distributed. Many modern products are 
+complex systems composed of multiple interacting embedded boards communicating over various 
+physical mediums (e.g., CAN, SPI, UART, or Ethernet). 
+Simulating the interaction between these interconnected boards is highly challenging due 
+to the highly heterogeneous nature of the embedded ecosystem and the disparate ways these 
+devices operate. 
+Within a single distributed product, constituent boards often execute entirely different 
+software paradigms. A single network might consist of one node running manual, bare-metal C 
+code, another managed by a vendor-specific Real-Time Operating System (RTOS), and a third 
+executing auto-generated logic from model-based design tools like MATLAB Simulink.
 
 The validation of these complex, logic heavy embedded systems traditionally relies on a highly
 stratified testing pipeline, often aligned with the systems engineering V model
 \cite{marwedel2021embedded}.
 Each stage of this pipeline offers different trade offs regarding abstraction, execution speed,
-and hardware dependency. These established firmware validation methodologies can be categorized 
-as follows:
+and hardware dependency.
+To understand the integration bottleneck, it is necessary to evaluate the established V-model
+validation methodologies (MIL, SIL, PIL, HLE, and HIL). While highly effective for isolating defects
+within a \textbf{single ECU}, evaluating these methodologies through the lens of a
+\textbf{distributed network} reveals some scalability flaws:
 
-\paragraph*{Model In the Loop (MIL)}
-    At the earliest stages of development, Model-in-the-Loop (MIL) testing is utilized to
-    validate the mathematical and logical behavior of control algorithms before any actual
-    C or C++ code is written. Engineers use graphical or mathematical models to represent both
-    the embedded software logic (the controller) and the physical environment (the plant). 
-    
-    In modern industrial workflows, MIL relies on highly specialized modeling environments:
-    \begin{itemize}
-        \item \textbf{MATLAB/Simulink and Stateflow:} This toolchain represents the de-facto
-            industry standard for model-based design, particularly in the automotive and
-            industrial sectors. Engineers design control loops using block diagrams (Simulink)
-            and complex state machines (Stateflow) \cite{karsai2003model}.
-            These models are executed in a simulated time domain to mathematically verify
-            the control theory against the simulated physical plant.
-        \item \textbf{Formal Method Environments (SCADE):} For highly regulated, safety-critical
-            domains such as avionics and railway systems, tools like the Safety-Critical
-            Application Development Environment (SCADE) are employed. SCADE relies on synchronous
-            language paradigms to mathematically prove system correctness and eliminate
-            ambiguities at the model level before any code generation occurs
-            \cite{caspi2003guidelines}.
-    \end{itemize}
+\paragraph*{Model-In-the-Loop (MIL)}
+At the earliest stages of development, Model-in-the-Loop (MIL) testing is utilized to 
+validate the mathematical and logical behavior of control algorithms before any actual 
+C or C++ code is generated or written \cite{bringmann2008model}. In this paradigm, engineers 
+use graphical or mathematical models to represent both the embedded software logic (the controller) 
+and the physical environment (the plant), executing them together in a purely simulated 
+time domain to verify the fundamental control theory. 
+
+In modern industrial workflows, MIL relies on highly specialized modeling environments:
+\begin{itemize}
+    \item \textbf{MATLAB/Simulink and Stateflow:} This toolchain represents the de-facto 
+        industry standard for model-based design, particularly in the automotive and 
+        industrial sectors. Engineers design control loops using block diagrams (Simulink) 
+        and complex state machines (Stateflow) \cite{karsai2003model}. 
+        These models are executed in a simulated time domain to mathematically verify 
+        the control theory against the simulated physical plant.
+    \item \textbf{Formal Method Environments (SCADE):} For highly regulated, safety-critical 
+        domains such as avionics and railway systems, tools like the Safety-Critical 
+        Application Development Environment (SCADE) are employed. SCADE relies on synchronous 
+        language paradigms to mathematically prove system correctness and eliminate 
+        ambiguities at the model level before any code generation occurs \cite{caspi2003guidelines}.
+\end{itemize}
+
+\textbf{The Distributed Limitation}: While MIL is exceptional for mathematically proving the
+control theory of a single system, it inherently demands homogeneity \cite{broy2006challenges}.
+Simulating a distributed network at the MIL level requires every constituent board to be modeled
+in the same environment (e.g., Simulink). It cannot naturally co-simulate a mathematical node
+alongside a legacy node executing bare-metal C code, effectively breaking the network validation
+chain \cite{edwards1997design}.
 
 \paragraph*{Software In the Loop (SIL)}
-    Software-in-the-Loop (SIL) testing involves taking the actual source code (e.g., C/C++)
-    written for the embedded device and compiling it for a standard host operating system,
-    such as a Linux x86\_64 PC. During SIL execution, the physical hardware peripherals and
-    environmental inputs are replaced by software stubs or mock functions.
-    SIL provides immense execution speed and access to powerful host-based debugging tools
-    (such as GDB, Valgrind, and AddressSanitizer), making it theoretically the ideal environment
-    for isolating pure software logic bugs. 
+Software-in-the-Loop (SIL) testing involves taking the actual source code (e.g., C/C++) 
+written for the embedded device and compiling it for a standard host operating system, 
+such as a Linux or Windows x86\_64 PC \cite{bringmann2008model}. During SIL execution, 
+the physical hardware peripherals and environmental inputs are entirely replaced by 
+software stubs, mock functions, or simulated plant models \cite{kramer2015autosar}. 
+Because the target code executes natively on the host processor, SIL provides accelerated
+execution speed and access to powerful host-based debugging tools (such as GDB, Valgrind, 
+and AddressSanitizer), making it theoretically the ideal environment for isolating pure 
+software logic bugs prior to hardware availability \cite{bringmann2008model}. 
 
-    In practice, achieving SIL execution requires the adoption of specific technologies and
-    architectural paradigms, which generally fall into three categories:
+In practice, supporting SIL execution for complex systems requires the adoption of specific 
+technologies and architectural paradigms, which generally fall into three categories:
 
-    \begin{itemize}
-        \item \textbf{Mocking and Unit Testing Frameworks:} For bare-metal and legacy C codebases,
-            developers typically rely on unit testing frameworks combined with mock generators
-            (e.g., Unity and CMock). These tools utilize dependency injection to replace
-            hardware-specific function calls (such as register writes) with controllable
-            software stubs. While effective for isolated testing, executing these
-            frameworks on a host PC (often referred to as dual-target execution) requires strict
-            architectural decoupling. This forces developers to manually refactor massive
-            amounts of legacy code simply to isolate the business logic from the hardware
-            dependencies \cite{grenning2011test}.
+\begin{itemize}
+    \item \textbf{Mocking and Unit Testing Frameworks:} For bare-metal codebases, 
+        developers typically rely on unit testing frameworks combined with mock generators 
+        (e.g., Unity and CMock). These tools utilize dependency injection to replace 
+        hardware-specific function calls (such as register writes) with controllable 
+        software stubs. While effective for isolated testing, executing these 
+        frameworks on a host PC (often referred to as dual-target execution) requires strict 
+        architectural decoupling. This forces developers to manually refactor substantial
+        amounts of legacy code simply to isolate the business logic from the hardware 
+        dependencies \cite{grenning2011test}.
 
-        \item \textbf{Standardized Automotive Middleware (AUTOSAR):} In highly regulated
-            industries like automotive, SIL is achieved through strict adherence to standardized
-            software architectures, most notably AUTOSAR (AUTomotive Open System ARchitecture).
-            AUTOSAR relies on a Virtual Functional Bus (VFB) that strictly abstracts software
-            components from the underlying microcontroller hardware \cite{furer2010autosar}.
-            While the VFB allows application logic to be compiled and simulated natively on a host
-            PC \cite{kramer2015autosar}, it completely dictates the development lifecycle.
-            Boards developed outside the AUTOSAR standard cannot natively integrate into this SIL
-            environment, severely limiting its utility in highly heterogeneous systems.
+    \item \textbf{Standardized Automotive Middleware (AUTOSAR):} In highly regulated 
+        industries like automotive, SIL is achieved through strict adherence to standardized 
+        software architectures, most notably AUTOSAR (AUTomotive Open System ARchitecture). 
+        AUTOSAR relies on a Virtual Functional Bus (VFB) that strictly abstracts software 
+        components from the underlying microcontroller hardware \cite{furer2010autosar}. 
+        While the VFB allows application logic to be compiled and simulated natively on a host 
+        PC \cite{kramer2015autosar}, it strictly dictates the development lifecycle. 
+        Boards developed outside the AUTOSAR standard cannot natively integrate into this SIL 
+        environment, limiting its utility in highly heterogeneous systems.
 
-        \item \textbf{Transaction-Level Modeling (SystemC):} For highly complex systems,
-            engineers often use SystemC, a C++ class library designed to model hardware and
-            software co-design at a higher abstraction level.
-            SystemC allows for Transaction-Level Modeling (TLM), simulating the communication
-            between software and hardware components on a host PC. However, SystemC requires
-            engineers to rewrite or heavily adapt their embedded C code into C++ models,
-            making it a design-stage simulation tool rather than a direct execution environment
-            for unmodified bare-metal target binaries \cite{black2009systemc}.
-    \end{itemize}
+    \item \textbf{Virtual Prototyping and Co-Simulation:} For highly complex systems, 
+        engineers often rely on Virtual Prototyping frameworks to model hardware and 
+        software co-design at a higher abstraction level \cite{cai2003transaction}. 
+        The de facto industry standard for this paradigm is SystemC, a C++ class library 
+        that facilitates Transaction-Level Modeling (TLM) to simulate communication between 
+        software and virtualized hardware components on a host PC \cite{ghenassia2005transaction}.
+        While these environments provide deep architectural visibility, frameworks like SystemC 
+        generally require engineers to rewrite or heavily adapt their embedded C code into C++
+        models. This makes Virtual Prototyping primarily a design-stage simulation tool rather 
+        than a direct execution environment for unmodified bare-metal target binaries
+        \cite{black2009systemc}.
+\end{itemize}
 
-\paragraph*{Processor In the Loop (PIL)}
-    Processor-in-the-Loop (PIL) acts as a critical bridge between pure software testing and final
-    hardware validation. In PIL, the software is cross-compiled for the specific target
-    microcontroller architecture (e.g., ARM Cortex-M or Tricore) and executed on a physical
-    evaluation board. 
+\textbf{The Distributed Limitation}: Because SIL requires hardware abstraction via mocking or
+strict middleware, forcing an entire heterogeneous network into a single SIL environment is
+practically and economically unfeasible \cite{broy2006challenges}. It requires completely
+refactoring legacy boards into unified architectures (like AUTOSAR or SystemC) simply to allow
+them to communicate virtually with the newer nodes \cite{kramer2015autosar}.
 
-    To achieve this co-simulation, the industry utilizes specific interfacing techniques:
-    \begin{itemize}
-        \item \textbf{Host-Target Co-Simulation Interfaces:} The control algorithm runs on the
-            physical processor, but the physical inputs and outputs are completely bypassed.
-            Instead, a host PC running the plant model (often via Simulink) feeds simulated
-            sensor data into the processor and reads actuator commands back in real-time.
-        \item \textbf{Hardware Debugger Integration:} To facilitate the rapid exchange of this
-            simulated data without modifying the embedded firmware's communication stack, PIL
-            frameworks heavily rely on advanced hardware debuggers (such as Lauterbach TRACE32).
-            These debuggers utilize physical interfaces like JTAG or SWD to inject data directly
-            into the microcontroller's RAM during execution.
-    \end{itemize}
+\paragraph*{Processor-In-the-Loop (PIL)}
+While SIL verifies the logical correctness of the source code on a host PC, it fails to account 
+for architecture-specific behaviors such as endianness, memory alignment, and true execution 
+timings on the physical microcontroller \cite{bringmann2008model}. To bridge the gap between 
+host execution and bare-metal reality, Processor-in-the-Loop (PIL) testing is employed. 
+In a PIL architecture, the embedded software is cross-compiled for the specific Instruction Set 
+Architecture (ISA) of the final hardware (e.g., ARM Cortex-M) and deployed to either an 
+evaluation board or an Instruction Set Simulator (ISS) \cite{bringmann2008model}. 
+
+To achieve this co-simulation, the industry utilizes specific interfacing techniques:
+\begin{itemize}
+    \item \textbf{Host-Target Co-Simulation Interfaces:} The control algorithm runs on the 
+        physical processor, but the physical inputs and outputs are completely bypassed. 
+        Instead, a host PC running the plant model (often orchestrated via Model-Based Design 
+        tools like MATLAB/Simulink \cite{karsai2003model}) feeds simulated sensor data into 
+        the processor and reads actuator commands back in real-time.
+    \item \textbf{Hardware Debugger Integration:} To facilitate the rapid exchange of this 
+        simulated data without modifying the embedded firmware's communication stack, PIL 
+        frameworks heavily rely on advanced hardware debuggers (such as Lauterbach TRACE32) 
+        \cite{lauterbach2024pil}. These debuggers utilize physical interfaces like JTAG or 
+        SWD to inject simulated data directly into the microcontroller's RAM during execution, 
+        acting as a transparent bridge between the host plant model and the target processor 
+        \cite{albershteyn2018processor}.
+\end{itemize}
+
+\textbf{The Distributed Limitation}: Scaling PIL to validate inter-board communication requires
+connecting multiple physical evaluation boards to host PCs simultaneously via hardware debuggers.
+Attempting to synchronize the simulated data injection across multiple independent physical
+processors introduces severe timing drift and non-determinism, rendering accurate network
+validation nearly impossible \cite{li2009effective}.
 
 \paragraph*{Full System Instruction Set Emulation}
     To achieve hardware independence while testing the exact compiled target binary,
@@ -130,11 +165,20 @@ as follows:
             between different emulated nodes.
     \end{itemize}
 
+\textbf{The Distributed Limitation}: Even if ISA-specific machine models exist for every
+heterogeneous board in the network, bridging virtualized serial buses (e.g., CAN or SPI) across
+separate, heavy emulator instances introduces significant computational overhead
+\cite{engblom2012simics}. The host OS scheduling artifacts create timing non-determinism that
+breaks the causal ordering of network events \cite{li2009effective}.
+
 \paragraph*{Firmware Rehosting and High Level Emulation (HLE)}
-    Firmware rehosting via High-Level Emulation (HLE) is an advanced methodology that sits
-    conceptually between full-system emulation and SIL. Instead of attempting to faithfully
-    simulate complex, cycle-accurate hardware registers—which requires massive engineering
-    effort HLE frameworks bypass the lowest hardware layers entirely.
+    Firmware rehosting via High-Level Emulation (HLE) is a methodology that sits 
+    conceptually between full-system emulation and SIL \cite{clements2020halucinator}. Instead 
+    of attempting to faithfully simulate complex, cycle-accurate hardware registers, which requires 
+    substantial engineering effort, HLE frameworks bypass the lowest hardware layers entirely. By 
+    intercepting execution at the Hardware Abstraction Layer (HAL) or standard library boundary, 
+    HLE replaces hardware-bound function calls with high-level software models executed directly 
+    on the host \cite{clements2020halucinator}.
     
     This methodology relies on dynamic interception techniques:
     \begin{itemize}
@@ -153,24 +197,47 @@ as follows:
             set up an emulation environment.
     \end{itemize}
 
+\textbf{The Distributed Limitation}: While HLE reduces the engineering effort required
+to model physical peripherals, frameworks like HALucinator are still fundamentally designed to
+rehost and isolate a single firmware binary \cite{clements2020halucinator}. Because they rely on
+underlying execution engines like QEMU, simulating a network still requires orchestrating multiple
+independent instances, thereby inheriting the exact same inter-process synchronization bottlenecks
+as traditional emulation \cite{li2009effective}.
+
 \paragraph*{Hardware In the Loop (HIL)}
-    Hardware-in-the-Loop (HIL) represents the final and most authoritative testing phase.
-    The fully compiled firmware is flashed onto the actual, production-ready Electronic Control
-    Unit (ECU). 
-    
-    Because the software interacts with real physical pins, the testing environment requires
-    robust, specialized hardware infrastructures:
-    \begin{itemize}
-        \item \textbf{Real-Time Simulators:} HIL utilizes massive, specialized test rigs built
-            by companies like dSPACE, Vector, or National Instruments. These rigs contain
-            powerful host processors and FPGAs running highly deterministic Real-Time
-            Operating Systems (RTOS) to simulate the physical plant
-            (e.g., an engine or electric motor) in strict real-time \cite{isermann1999hardware}.
-        \item \textbf{Electrical Synthesis and Signal Conditioning:} The simulated data is
-            converted into actual electrical signals (analog voltages, PWM signals, and
-            physical CAN bus arbitration) via high-fidelity I/O cards.
-            This allows engineers to perform physical fault injection such as short-circuiting
-            sensor pins to ground or simulating voltage drops to validate the firmware's
-            diagnostic and safety routines under realistic electrical loads
-            \cite{isermann1999hardware}.
-    \end{itemize}
+Hardware-in-the-Loop (HIL) represents the final and most authoritative testing phase prior 
+to full physical vehicle or system integration \cite{bringmann2008model}. In this phase, 
+the fully compiled firmware is flashed onto the actual, production-ready Electronic Control 
+Unit (ECU). However, because HIL strictly couples the software to physical hardware, it is 
+traditionally constrained to validating a single, isolated ECU. It does not easily scale to 
+simulate a complete distributed system of interconnected boards due to the immense physical 
+complexity and cost of wiring multiple ECUs together in a laboratory setting
+\cite{kramer2015autosar}.
+
+Because the software interacts with real physical pins, testing even a single unit requires 
+robust, specialized hardware infrastructures:
+\begin{itemize}
+    \item \textbf{Real-Time Simulators:} HIL utilizes large-scale, specialized test rigs built 
+        by companies like dSPACE, Vector, or National Instruments. These rigs contain 
+        powerful host processors and FPGAs running highly deterministic Real-Time 
+        Operating Systems (RTOS) to simulate the physical plant (e.g., an engine or 
+        electric motor) in strict real-time \cite{isermann1999hardware}.
+    \item \textbf{Electrical Synthesis and Signal Conditioning:} The simulated data is 
+        converted into actual electrical signals (analog voltages, PWM signals, and 
+        physical CAN bus arbitration) via high-fidelity I/O cards. This allows engineers 
+        to perform physical fault injection, such as short-circuiting sensor pins to ground 
+        or simulating voltage drops, to validate the firmware's diagnostic and safety routines 
+        under realistic electrical loads \cite{isermann1999hardware}.
+    \item \textbf{The Integration Bottleneck:} While HIL provides high-fidelity electrical validation 
+        for a single node, scaling the test bench to support multiple interacting boards 
+        requires prohibitively expensive "integration rigs." Consequently, engineers testing 
+        at the HIL level often lack complete observability into the software-level network 
+        dynamics of the entire distributed system \cite{kramer2015autosar}.
+\end{itemize}
+
+\textbf{The Distributed Limitation}: HIL is the gold standard for the electrical validation of a
+single node, but scaling it to a distributed network requires building massive physical
+integration rigs \cite{kramer2015autosar}. Wiring multiple hardware ECUs together forces the
+validation process back into the physical world, which is prohibitively expensive and completely
+eliminates the deep memory introspection and scalable fault-injection capabilities that virtual
+environments provide \cite{kim2020property}.
