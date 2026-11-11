@@ -60,7 +60,7 @@ natively support two fundamental execution bridges:
         capability to configure these functional substitutions, and the IR has to natively allow 
         its internal execution targets to be altered dynamically.
 
-    \item \textbf{Inward Bridging via Virtual Interrupt Control:}
+        \item \textbf{Inward Bridging via Virtual Interrupt Control:}
         Embedded logic is fundamentally asynchronous, relying on Interrupt Service Routines (ISRs)
         to react to external events immediately. Because the IR lacks a physical hardware interrupt 
         controller (e.g., an ARM NVIC), the architecture has to instantiate a dedicated,
@@ -71,26 +71,29 @@ natively support two fundamental execution bridges:
         CPU to jump to the specific ISR function pointer in memory. Once the ISR completes, the IR 
         has to reliably restore the previous context and resume the main loop.
 
-        Furthermore, to accurately replicate physical hardware behavior, the execution engine and 
-        the VIC have to support advanced interrupt semantics:
+        Furthermore, to accurately replicate physical hardware behavior in embedded systems, the 
+        execution engine and the VIC have to support advanced interrupt semantics
+        \cite{yiu2013definitive, pinto2019virtualization}:
         \begin{itemize}
             \item \textbf{Priority-Based Preemption:} If a higher-priority event occurs while a 
-            lower-priority ISR is currently executing, the VIC has to be capable of preempting 
-            the active routine, safely nesting the execution context, and immediately redirecting 
-            the virtual CPU to the higher-priority function.
+                lower-priority ISR is currently executing, the VIC has to be capable of preempting 
+                the active routine, safely nesting the execution context, and immediately
+                redirecting the virtual CPU to the higher-priority function.
             \item \textbf{Priority-Based and Software Masking:} The VIC has to enforce architectural 
-            priority rules, automatically masking incoming interrupts if their priority is lower than 
-            or equal to the currently executing ISR. Additionally, it has to actively track 
-            software-defined masking states (e.g., when the firmware explicitly disables interrupts 
-            to protect critical sections), holding all blocked events in a pending queue until they 
-            are unmasked or the blocking ISR completes.
+                priority rules, automatically masking incoming interrupts if their priority is
+                lower than or equal to the currently executing ISR. Additionally, it has to
+                actively track software-defined masking states (e.g., when the firmware explicitly
+                disables interrupts to protect critical sections), holding all blocked events in a
+                pending queue until they are unmasked or the blocking ISR completes.
             \item \textbf{Context Unwinding for Suspended IRQs:} When nested preemption occurs, 
-            multiple ISRs may be pushed into a suspended state. The execution engine has to guarantee 
-            the deterministic unwinding of these suspended execution contexts. As each high-priority 
-            ISR completes, the virtual stack has to be precisely unwound to restore the exact virtual 
-            CPU register state of the previously suspended ISR, preventing memory corruption during 
-            return operations.
+                multiple ISRs may be pushed into a suspended state. The execution engine has to
+                guarantee the deterministic unwinding of these suspended execution contexts.
+                As each high-priority ISR completes, the virtual stack has to be precisely unwound
+                to restore the exact virtual CPU register state of the previously suspended ISR
+                \cite{yiu2013definitive}, preventing memory corruption during return operations.
         \end{itemize}
+
+
 \end{itemize}
 
 By mandating that the IR supports both dynamic function redirection and externally forced
