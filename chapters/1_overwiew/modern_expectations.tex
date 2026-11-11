@@ -58,6 +58,8 @@ in the same environment (e.g., Simulink). It cannot naturally co-simulate a math
 alongside a legacy node executing bare-metal C code, effectively breaking the network validation
 chain \cite{edwards1997design}.
 
+%TODO: add an image about the model
+
 \paragraph*{Software In the Loop (SIL)}
 Software-in-the-Loop (SIL) testing involves taking the actual source code (e.g., C/C++) 
 written for the embedded device and compiling it for a standard host operating system, 
@@ -112,6 +114,8 @@ practically and economically unfeasible \cite{broy2006challenges}. It requires c
 refactoring legacy boards into unified architectures (like AUTOSAR or SystemC) simply to allow
 them to communicate virtually with the newer nodes \cite{kramer2015autosar}.
 
+%TODO: add an image about the model
+
 \paragraph*{Processor-In-the-Loop (PIL)}
 While SIL verifies the logical correctness of the source code on a host PC, it fails to account 
 for architecture-specific behaviors such as endianness, memory alignment, and true execution 
@@ -143,6 +147,8 @@ Attempting to synchronize the simulated data injection across multiple independe
 processors introduces severe timing drift and non-determinism, rendering accurate network
 validation nearly impossible \cite{li2009effective}.
 
+%TODO: add an image about the model
+
 \paragraph*{Full System Instruction Set Emulation}
     To achieve hardware independence while testing the exact compiled target binary,
     engineers utilize full-system instruction set emulators. These tools bypass the need for
@@ -170,6 +176,8 @@ heterogeneous board in the network, bridging virtualized serial buses (e.g., CAN
 separate, heavy emulator instances introduces significant computational overhead
 \cite{engblom2012simics}. The host OS scheduling artifacts create timing non-determinism that
 breaks the causal ordering of network events \cite{li2009effective}.
+
+%TODO: add an image about the model
 
 \paragraph*{Firmware Rehosting and High Level Emulation (HLE)}
     Firmware rehosting via High-Level Emulation (HLE) is a methodology that sits 
@@ -203,6 +211,8 @@ rehost and isolate a single firmware binary \cite{clements2020halucinator}. Beca
 underlying execution engines like QEMU, simulating a network still requires orchestrating multiple
 independent instances, thereby inheriting the exact same inter-process synchronization bottlenecks
 as traditional emulation \cite{li2009effective}.
+
+%TODO: add an image about the model
 
 \paragraph*{Hardware In the Loop (HIL)}
 Hardware-in-the-Loop (HIL) represents the final and most authoritative testing phase prior 
@@ -241,3 +251,5 @@ integration rigs \cite{kramer2015autosar}. Wiring multiple hardware ECUs togethe
 validation process back into the physical world, which is prohibitively expensive and completely
 eliminates the deep memory introspection and scalable fault-injection capabilities that virtual
 environments provide \cite{kim2020property}.
+
+%TODO: add an image about the model
