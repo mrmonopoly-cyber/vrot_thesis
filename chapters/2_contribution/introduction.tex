@@ -1,0 +1,22 @@
+Chapter 1 established the requirement for a Compiled-SIL architecture to virtually validate 
+distributed, heterogeneous embedded networks. Building upon that foundation, this chapter defines 
+the conceptual architecture of the proposed framework. 
+
+The core objective is to reduce the complexities of distributed embedded systems into a standardized, 
+software-defined topology. To achieve this, the architecture relies on a specific paradigm shift: 
+treating embedded firmware not as a hardware-bound binary, but as an isolated, deployable logic 
+component. By abstracting the physical target, the simulation environment is organized as a local, 
+virtualized cluster. 
+
+This cluster lives within a standard Linux host operating system, which provides the underlying 
+execution environment. However, the execution, isolation, and orchestration of the firmware 
+components are governed by a dedicated software runtime. In this model, every physical Electronic 
+Control Unit (ECU) in the network is deployed as an isolated node managed by the runtime, 
+effectively reducing physical bus interactions to managed inter-process data exchange.
+
+This chapter outlines the theoretical characteristics required to realize this topology. It proceeds 
+sequentially through the constraints necessary for the intermediate execution sandbox, the modular 
+abstraction of hardware peripherals, and the definition of a virtual bus (VBus) to link these 
+isolated components. The focus remains strictly on the architectural requirements and the 
+justification of the selected technologies; specific implementation mechanics are deferred to the 
+subsequent chapter.

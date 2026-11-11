@@ -3,20 +3,7 @@
 
 \newcommand{\includeSectionSecond}[1]{\input{chapters/2_contribution/#1}}
 
-\chapter{Technological Baseline and Architectural Justification}\label{ch:base}
+\chapter{Conceptual Architecture}\label{ch:conceptual_architecture}
 
-Chapter 1 established the theoretical and structural requirements for a Compiled-SIL architecture 
-capable of simulating distributed, heterogeneous embedded systems. To fulfill these requirements, 
-specific technologies must be selected to form the foundation of the simulation framework. 
-
-This chapter outlines the technological stack chosen for this research. It proceeds sequentially 
-through the objectives defined in the previous chapter, detailing what each selected technology 
-is and justifying why its inherent characteristics satisfy the architectural requirements 
-of the Compiled-SIL methodology. The scope of this chapter is strictly bounded to architectural 
-justification; the specific implementation mechanics and software engineering processes utilized 
-to integrate these technologies are deferred to the subsequent chapter.
-
-Building upon the theoretical boundaries established in the previous chapter, this chapter details 
-the concrete architectural design of the Compiled-SIL proof-of-concept. Rather than relying on 
-abstract models, this framework provides a structural solution to the integration bottleneck by 
-implementing a modular, sandboxed execution environment. 
+\includeSectionSecond{introduction}
+\includeSectionSecond{universal_core}
