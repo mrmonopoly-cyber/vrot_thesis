@@ -1,0 +1,63 @@
+\section{The Virtual Hardware Abstraction}
+
+While the Intermediate Representation (IR) successfully isolates the computational logic, it 
+remains a decoupled brain in a vacuum. To form a complete virtualized Electronic Control Unit 
+(ECU), the architecture requires a wrapping entity: the Virtual Board. The Virtual Board acts 
+as the software equivalent of a physical Printed Circuit Board (PCB), hosting the isolated 
+execution engine and the Virtual Interrupt Controller (VIC), while attaching the missing hardware 
+semantics through software-defined virtual peripherals.
+
+\paragraph*{The Peripheral as an Independent Actor}
+To accurately replicate the parallel behavior of physical microcontrollers, virtual peripherals 
+(e.g., Timers, CAN controllers, UART transceivers) cannot be implemented as passive, synchronous 
+functions that halt the main CPU during execution. In physical hardware, the CPU delegates a task 
+to a peripheral and immediately moves on, while the peripheral processes the task concurrently. 
+
+Therefore, the framework dictates that virtual peripherals have to be instantiated as independent 
+actors. Each virtual peripheral operates as a separate, concurrent process maintaining its own 
+continuous execution loop. By decoupling the peripheral's logic from the virtual CPU, the 
+architecture faithfully preserves the asynchronous, hardware-level parallelism of the target embedded 
+system.
+
+\paragraph*{Memory Integration via Pointer Redirection}
+Because the peripheral and the virtual CPU operate concurrently in separate execution contexts, 
+they require a high-performance mechanism to exchange data without introducing heavy serialization 
+bottlenecks. To solve this, the virtual peripheral utilizes the IR's state inspectability by 
+employing pointer redirection.
+
+The peripheral process maps its internal pointers directly into the isolated memory space of the 
+virtual board. This architectural bridge allows the independent peripheral to read from or write 
+to the virtual CPU's memory buffers instantaneously. Conceptually, this pointer redirection 
+perfectly replicates the mechanics of a hardware Direct Memory Access (DMA) controller, enabling 
+background data transfers while the virtual CPU continues processing other logical tasks.
+
+\paragraph*{The Asynchronous Interaction Model}
+With concurrent peripherals and redirected memory access established, the outward and inward 
+execution bridges defined in the previous section can be fully realized. The interaction between 
+the firmware and the hardware surrogate unfolds seamlessly:
+
+\begin{itemize}
+    \item \textbf{Outward Actuation (e.g., UART Transmission):} 
+        When the firmware determines it has to transmit data, it operates exactly as it would on 
+        physical silicon, writing the transmission payload into a designated memory buffer. When 
+        it attempts to execute the hardware transmission function, the inline hook intercepts the 
+        call. However, the hook does not execute the transmission; it merely sends a lightweight, 
+        asynchronous trigger signal to the independent virtual UART peripheral. The virtual CPU is 
+        immediately released and continues executing its main loop without blocking. 
+        Concurrently, the virtual UART peripheral processes the trigger in its own loop, utilizes 
+        its redirected pointers to read the payload directly from the board's memory, and dispatches 
+        the data outward to the cluster's Virtual Bus (VBus).
+
+    \item \textbf{Inward Event Generation (e.g., Message Reception):} 
+        The reverse pathway operates with the exact same concurrency. When the independent virtual 
+        peripheral receives external data from the VBus, it processes the incoming message entirely 
+        within its own execution loop. Using pointer redirection, the peripheral silently writes the 
+        received payload directly into the virtual board's memory buffer. Once the memory is securely 
+        updated, the peripheral asserts an interrupt signal to the Virtual Board's VIC. The VIC then 
+        evaluates the event's priority and, if appropriate, preempts the virtual CPU, forcing it into 
+        the corresponding Interrupt Service Routine (ISR) to process the newly arrived data.
+\end{itemize}
+
+Through this concurrent architecture, the isolated firmware logic believes it is interacting 
+directly with physical silicon registers and hardware interrupt lines, while in reality, it is 
+interfacing with independent software processes orchestrated by the host runtime.
