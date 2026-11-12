@@ -496,3 +496,62 @@
     doi={10.1109/RTAS.2019.00032}
 }
 
+@book{gamma1994design,
+    title={Design patterns: elements of reusable object-oriented software},
+    author={Gamma, Erich and Helm, Richard and Johnson, Ralph and Vlissides, John},
+    year={1994},
+    publisher={Pearson Education},
+    note={Foundational text for the Prototype and Factory patterns, justifying the separation of blueprint definitions from runtime deployments.}
+}
+
+@book{szyperski2002component,
+    title={Component software: beyond object-oriented programming},
+    author={Szyperski, Clemens},
+    year={2002},
+    publisher={Pearson Education},
+    note={Provides the architectural justification for using late-binding plugin systems to achieve modular hardware extensions.}
+}
+
+@book{meyer1988object,
+    title={Object-oriented software construction},
+    author={Meyer, Bertrand},
+    year={1988},
+    publisher={Prentice hall},
+    note={Formally defines the Open-Closed Principle, justifying the ability to add peripheral plugins without modifying the core simulation engine.}
+}
+
+@inproceedings{garfinkel2003terra,
+    author = {Garfinkel, Tal and Pfaff, Ben and Chow, Jim and Rosenblum, Mendel and Boneh, Dan},
+    title = {Terra: a virtual machine-based platform for trusted computing},
+    year = {2003},
+    isbn = {1581137575},
+    publisher = {Association for Computing Machinery},
+    address = {New York, NY, USA},
+    url = {https://doi.org/10.1145/945445.945464},
+    doi = {10.1145/945445.945464},
+    abstract = {We present a flexible architecture for trusted computing, called Terra, that allows applications with a wide range of security requirements to run simultaneously on commodity hardware. Applications on Terra enjoy the semantics of running on a separate, dedicated, tamper-resistant hardware platform, while retaining the ability to run side-by-side with normal applications on a general-purpose computing platform. Terra achieves this synthesis by use of a trusted virtual machine monitor (TVMM) that partitions a tamper-resistant hardware platform into multiple, isolated virtual machines (VM), providing the appearance of multiple boxes on a single, general-purpose platform. To each VM, the TVMM provides the semantics of either an "open box," i.e. a general-purpose hardware platform like today's PCs and workstations, or a "closed box," an opaque special-purpose platform that protects the privacy and integrity of its contents like today's game consoles and cellular phones. The software stack in each VM can be tailored from the hardware interface up to meet the security requirements of its application(s). The hardware and TVMM can act as a trusted party to allow closed-box VMs to cryptographically identify the software they run, i.e. what is in the box, to remote parties. We explore the strengths and limitations of this architecture by describing our prototype implementation and several applications that we developed for it.},
+    booktitle = {Proceedings of the Nineteenth ACM Symposium on Operating Systems Principles},
+    pages = {193–206},
+    numpages = {14},
+    keywords = {virtual machine monitor, virtual machine, trusted computing, authentication, attestation, VMM},
+    location = {Bolton Landing, NY, USA},
+    series = {SOSP '03}
+}
+
+
+@inproceedings{verma2015large,
+    author = {Verma, Abhishek and Pedrosa, Luis and Korupolu, Madhukar and Oppenheimer, David and Tune, Eric and Wilkes, John},
+    title = {Large-scale cluster management at Google with Borg},
+    year = {2015},
+    isbn = {9781450332385},
+    publisher = {Association for Computing Machinery},
+    address = {New York, NY, USA},
+    url = {https://doi.org/10.1145/2741948.2741964},
+    doi = {10.1145/2741948.2741964},
+    abstract = {Google's Borg system is a cluster manager that runs hundreds of thousands of jobs, from many thousands of different applications, across a number of clusters each with up to tens of thousands of machines.It achieves high utilization by combining admission control, efficient task-packing, over-commitment, and machine sharing with process-level performance isolation. It supports high-availability applications with runtime features that minimize fault-recovery time, and scheduling policies that reduce the probability of correlated failures. Borg simplifies life for its users by offering a declarative job specification language, name service integration, real-time job monitoring, and tools to analyze and simulate system behavior.We present a summary of the Borg system architecture and features, important design decisions, a quantitative analysis of some of its policy decisions, and a qualitative examination of lessons learned from a decade of operational experience with it.},
+    booktitle = {Proceedings of the Tenth European Conference on Computer Systems},
+    articleno = {18},
+    numpages = {17},
+    location = {Bordeaux, France},
+    series = {EuroSys '15}
+}
