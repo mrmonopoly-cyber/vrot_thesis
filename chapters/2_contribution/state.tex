@@ -1,0 +1,49 @@
+\subsection{Simulation State Introspection and Observability}
+
+A simulation environment is fundamentally incomplete if the internal state of the system 
+cannot be observed and validated. To enable automated verification, and test assertions, 
+the framework implements a transparent Simulation State Introspection 
+engine \cite{engblom2012simics}. Extending the cluster orchestration analogy, this mechanism 
+operates as an out-of-band observability plane, granting the host runtime direct, 
+deterministic visibility into the virtual board's memory without requiring invasive 
+instrumentation within the target firmware.
+
+\paragraph*{Symbolic Resolution via DWARF Parsing}
+To bridge the semantic gap between the high-level source code and the compiled binary, the 
+framework leverages standardized DWARF debugging information embedded within the firmware 
+\cite{dwarf2017standard}. During the framework's initialization phase, before the simulation 
+clock begins, the central runtime parses the compiled binary executable. 
+
+The runtime locates the DWARF sections, parses the abstract syntax trees, and maps human-readable 
+identifiers to their exact 
+byte offsets within the virtual board's contiguous linear memory. By caching these mappings, 
+the runtime constructs a highly efficient, centralized symbol registry that serves as a 
+translation layer between the host simulator and the sandboxed firmware.
+
+\paragraph*{Explicit Suspension and Memory Consistency}
+To utilize this symbol registry for external observability, such as a host-level test script 
+extracting telemetry or validating assertions, the architecture enforces a strict memory 
+consistency model. The host runtime cannot blindly read the virtual board's memory while the 
+virtual CPU is actively executing, as concurrent read/write operations without locking would 
+introduce non-deterministic race conditions \cite{lamport1978time, lee2008cyber}. 
+
+Instead, the host test script must explicitly suspend the simulation execution block (e.g., 
+halting execution after a defined temporal window). Crucially, because the framework operates 
+entirely in software, suspending the virtual CPU simultaneously halts the virtual simulation 
+clock and parks all attached peripheral deployments, achieving an absolute temporal freeze 
+\cite{engblom2012simics}. While suspended, the host script queries the runtime with the target 
+file and variable name. The runtime instantly resolves this request to the pre-calculated 
+linear memory offset and safely extracts or manipulates the data. Once the state is verified 
+or injected (such as corrupting a variable to validate safety mechanisms \cite{corteggiani2018inception, zaddach2014avatar}), 
+the simulation resumes exactly where it paused, with zero temporal drift.
+
+\paragraph*{Static Memory Baseline (PoC Scope)}
+As a Proof of Concept (PoC), the current introspection engine restricts its resolution 
+capabilities strictly to global variables. From an architectural standpoint, global variables 
+reside in statically allocated memory segments\cite{patterson2013computer}.
+This guarantees that their linear memory offsets 
+remain absolute and constant throughout the entire execution lifecycle. While dynamically 
+allocated heap memory and transient stack variables require complex runtime unwinding and 
+pointer chasing \cite{lattner2004llvm}, restricting the initial introspection engine to 
+global state successfully proves the viability of DWARF-driven memory mapping as a 
+deterministic, race-condition-free observability plane for SIL environments.
