@@ -6,7 +6,7 @@ automotive systems, this topology is dictated by copper wiring and standard phys
 protocols (e.g., CAN, LIN, Automotive Ethernet) \cite{marwedel2021embedded}. In the 
 Software-in-the-Loop (SIL) environment, this infrastructure is managed by the Virtual Bus 
 (VBus), a globally owned, dynamically allocated transport layer orchestrated directly by the 
-central simulation runtime. 
+central orchestrator. 
 
 Continuing the cluster reduction analogy, the VBus functions as a Software-Defined Network 
 (SDN) or a lightweight service mesh \cite{dragoni2018microservices}. It abstracts the complex 
@@ -20,7 +20,7 @@ not be hardcoded to use a specific host-level Inter-Process Communication (IPC) 
 its sole responsibility is to process UART data frames. 
 
 To achieve this separation, the VBus is designed as an encapsulated, transport-agnostic 
-infrastructure. When the runtime initiates a VBus deployment, it establishes the specific 
+infrastructure. When the orchestrator initiates a VBus deployment, it establishes the specific 
 OS-level communication channels required for that network segment. Depending on the simulation's 
 scale, this could range from local memory ring buffers to host-level sockets, or even TCP/IP 
 for multi-machine distribution \cite{stevens2013advanced}. However, this infrastructural 
@@ -36,7 +36,7 @@ memory space.
 
 Within the cluster metaphor, this injection perfectly mirrors the dynamic provisioning of a 
 Container Network Interface (CNI) or the injection of a sidecar proxy \cite{verma2015large}. 
-The host orchestrator seamlessly wires the active container to the broader network mesh, 
+The central orchestrator seamlessly wires the active container to the broader network mesh, 
 providing it with a generic "virtual cable." The peripheral does not need to know where the 
 cable routes or how the data is physically transmitted; it simply utilizes the provisioned 
 interface to broadcast its payloads.

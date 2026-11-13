@@ -4,7 +4,7 @@ A simulation environment is fundamentally incomplete if the internal state of th
 cannot be observed and validated. To enable automated verification, test assertions, and 
 system telemetry, the framework implements a transparent Simulation State Introspection 
 engine \cite{engblom2012simics}. Extending the cluster orchestration analogy, this mechanism 
-operates as an out-of-band observability plane, granting the host orchestrator direct, 
+operates as an out-of-band observability plane, granting the central orchestrator direct, 
 deterministic visibility into the virtual node's memory without requiring invasive 
 instrumentation within the target firmware.
 
@@ -16,7 +16,7 @@ evaluates this metadata to map human-readable identifiers (specifically, origina
 paths and variable names) to their exact mathematical offsets within the virtual board's 
 contiguous linear memory. 
 
-By caching these mappings, the runtime constructs a highly efficient, centralized symbol 
+By caching these mappings, the orchestrator constructs a highly efficient, centralized symbol 
 registry. This registry serves as a translation layer, allowing the host environment to 
 interact with the firmware's state symbolically rather than relying on raw, hardcoded memory 
 addresses, perfectly mirroring how a cluster control plane queries microservices via tagged 
@@ -25,7 +25,7 @@ metadata.
 \paragraph*{Deterministic Temporal Freezing and Memory Consistency}
 To utilize this symbol registry for external observability, such as a host-level test script 
 extracting telemetry or validating assertions, the architecture enforces a strict memory 
-consistency model. The host runtime cannot blindly read the virtual node's memory while the 
+consistency model. The central orchestrator cannot blindly read the virtual node's memory while the 
 virtual CPU is actively executing, as concurrent, unlocked read/write operations would 
 introduce non-deterministic race conditions \cite{lamport1978time, lee2008cyber}. 
 

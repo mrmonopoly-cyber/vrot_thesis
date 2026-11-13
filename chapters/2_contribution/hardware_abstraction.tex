@@ -1,11 +1,11 @@
 \section{The Virtual Hardware Abstraction}
 
 If the Universal Execution Core represents the isolated business-logic container, the surrounding 
-hardware peripherals have to be modeled as independent, supporting microservices
+hardware peripherals must be modeled as independent, supporting microservices
 \cite{dragoni2018microservices}. 
 In a physical microcontroller, the CPU and its peripherals are tightly coupled within the same silicon 
 die, sharing synchronous clocks and direct memory buses. To virtualize this architecture into a 
-distributed software topology, the framework has to systematically decouple the hardware 
+distributed software topology, the framework must systematically decouple the hardware 
 components from the execution core and orchestrate them as independent, standalone entities.
 
 \paragraph*{The Blueprint-Deployment Paradigm for Hardware Microservices}
@@ -41,8 +41,8 @@ firmware has absolutely no access to the peripheral's internal state or computat
 \subsection{Dynamic Attachment and Lifecycle Orchestration}
 
 While the blueprint paradigm defines the isolated peripheral, these disparate microservices 
-have to be bound to the execution core to synthesize a functional Electronic Control Unit (ECU). 
-This requires a orchestration mechanism that manages the initialization lifecycle 
+must be bound to the execution core to synthesize a functional Electronic Control Unit (ECU). 
+This requires an orchestration mechanism that manages the initialization lifecycle 
 and routes hardware requests, functioning conceptually as a localized node orchestrator and 
 an API Gateway \cite{dragoni2018microservices}.
 
@@ -52,7 +52,7 @@ hardware initialization that is highly susceptible to race conditions \cite{lamp
 The SIL cluster architecture eliminates this non-determinism by enforcing strict lifecycle 
 synchronization. 
 
-The parent orchestrator explicitly manages the boot sequence of the virtual node. It provisions 
+The central orchestrator explicitly manages the boot sequence of the virtual node. It provisions 
 all communication interfaces and fully initializes every peripheral microservice \textit{before} 
 the Universal Execution Core is permitted to start its simulation clock. Each deployed peripheral 
 is instantiated in a suspended, waiting state. This orchestration guarantees that the peripheral 
@@ -61,9 +61,9 @@ data or trigger hardware interrupts, mirroring the rigorous dependency resolutio
 cluster deployments.
 
 \paragraph*{Hardware Interception as an API Gateway}
-Once the virtual node is fully initialized and execution begins, the framework has to handle 
+Once the virtual node is fully initialized and execution begins, the framework must handle 
 the active data flow between the CPU container and the peripheral microservices. Because the 
-firmware is executing in an isolated vacuum, its attempts to invoke hardware functions have to
+firmware is executing in an isolated vacuum, its attempts to invoke hardware functions must
 be intercepted and routed.
 
 To achieve this without incurring the massive computational overhead of traditional memory 

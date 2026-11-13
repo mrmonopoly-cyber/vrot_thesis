@@ -10,11 +10,12 @@ virtualized cluster.
 
 This cluster lives within a standard Linux host operating system, which provides the underlying 
 execution environment. However, the execution, isolation, and orchestration of the firmware 
-components are governed by a dedicated software runtime. In this model, every physical Electronic 
-Control Unit (ECU) in the network is deployed as an isolated virtual board managed by the runtime, 
-effectively reducing physical bus interactions to managed inter-process data exchange.
+components are governed by a dedicated software runtime acting as the central orchestrator. 
+In this model, every physical Electronic Control Unit (ECU) in the network is deployed as an 
+isolated virtual board managed by the orchestrator, effectively reducing physical bus interactions 
+to managed inter-process data exchange.
 
 This chapter outlines the theoretical characteristics required to realize this topology. It proceeds 
 sequentially through the constraints necessary for the intermediate execution sandbox, the modular 
 abstraction of hardware peripherals, and the definition of a virtual bus (VBus) to link these 
-isolated components. 
+isolated components.
