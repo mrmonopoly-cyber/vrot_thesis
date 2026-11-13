@@ -71,7 +71,8 @@ communicates with external microservices \cite{szyperski2002component}:
 
         \item \textbf{Inward Bridging via Virtual Interrupt Control:}
         Embedded logic is fundamentally asynchronous, relying on Interrupt Service Routines (ISRs)
-        to react to external events immediately. Because the IR lacks a physical hardware interrupt 
+        to react to external events immediately\cite{lee2008cyber}.
+        Because the IR lacks a physical hardware interrupt 
         controller (e.g., an ARM NVIC), the architecture must instantiate a dedicated,
         software-backed Virtual Interrupt Controller (VIC) within every virtual board. 
 
