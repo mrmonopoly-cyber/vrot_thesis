@@ -24,7 +24,7 @@ However, despite this strong motivation for simulation, a gap remains: the embed
 industry lacks a unified, scalable approach to virtually validate the interactions of heterogeneous 
 systems. The fundamental challenge is that existing virtual validation methodologies each impose strict 
 uniformity requirements either in development workflow, software architecture, or hardware simulation 
-models that a heterogeneous distributed system containing legacy boards inherently may not meet.
+models that a heterogeneous distributed system containing boards inherently may not meet.
 
 Pure software and model-based approaches encounter significant limitations at the system level 
 because they demand strict architectural compliance. For instance, testing via MATLAB/Simulink requires 
@@ -32,7 +32,7 @@ the entire system to follow a specific model-based development workflow, which i
 legacy or hand-written C codebases. Similarly, traditional Software-in-the-Loop (SIL) demands the 
 adoption of common middleware (e.g., AUTOSAR) or deep source code refactoring to inject hardware mocks. 
 In a distributed product where constituent boards mix auto-generated code, vendor-locked RTOS 
-applications, and legacy bare-metal C, enforcing a unified SIL mocking architecture or a single 
+applications, and bare-metal C, enforcing a unified SIL mocking architecture or a single 
 middleware standard across the entire system is practically and economically unfeasible \cite{broy2006challenges}.
 
 Conversely, execution-based approaches utilizing full-system emulators like QEMU

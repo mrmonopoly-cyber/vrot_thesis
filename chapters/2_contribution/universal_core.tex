@@ -3,14 +3,18 @@
 To deploy embedded firmware as a virtualized logic component within a host cluster, the 
 fundamental mechanics of its execution have to be redefined. In a physical microcontroller, 
 the application logic, the memory space, and the memory-mapped peripherals exist within 
-a single, unified monolithic architecture. 
+a single, unified monolithic architecture \cite{marwedel2021embedded}. 
 
 In the Compiled-SIL paradigm, this execution model is bifurcated. The host Operating System 
 cannot natively execute the embedded binary, as direct interactions with hardcoded physical 
-memory addresses (e.g., Memory-Mapped I/O) would trigger memory protection faults. Therefore, 
-the execution environment has to impose a strict boundary. The firmware has to be reduced to a 
+memory addresses (e.g., Memory-Mapped I/O) would trigger memory protection faults
+\cite{stevens2013advanced}. 
+Therefore, the execution environment has to impose a strict boundary. The firmware has to be reduced to a 
 pure computational engine, consisting only of a virtual CPU and an isolated linear memory space,
-running in a vacuum, completely decoupled from peripheral semantics.
+running in a vacuum, completely decoupled from peripheral semantics. In the context of the 
+cluster reduction, this core represents the primary application container, a pure business-logic 
+payload stripped of its hardware dependencies, relying entirely on the surrounding node 
+orchestrator for external I/O \cite{verma2015large}.
 
 \paragraph*{Requirements of the Intermediate Representation (IR)}
 To instantiate this isolated execution logic, the architecture requires the source code to be 
@@ -20,11 +24,12 @@ characteristics:
 
 \begin{enumerate}
     \item \textbf{Source-Level Compatibility:} The IR has to serve as a valid compilation target 
-    for standard embedded source code, ensuring that legacy firmware can be virtualized 
+    for standard embedded source code, ensuring that firmware can be virtualized 
     without manual architectural refactoring.
     
     \item \textbf{Resolution of Hardware-Specific Constructs:} Because embedded source code 
-    heavily utilizes compiler-specific lexical symbols and physical inline assembly \cite{corteggiani2018inception, koopman2010better}, 
+    heavily utilizes compiler-specific lexical symbols and physical inline assembly
+        \cite{corteggiani2018inception, koopman2010better}, 
     the IR toolchain has to be capable of neutralizing unmappable symbols and resolving target-specific 
     assembly at compile time without altering the original source files.
     
@@ -46,7 +51,8 @@ bidirectional: the firmware actively polls or commands peripherals (synchronous 
 the peripherals force execution changes upon the firmware (asynchronous interrupts).
 
 Within the vacuum of the IR, neither is natively possible. Therefore, the architecture has to 
-natively support two fundamental execution bridges:
+natively support two fundamental execution bridges, mirroring how a containerized application 
+communicates with external microservices \cite{szyperski2002component}:
 
 \begin{itemize}
     \item \textbf{Outward Bridging via Function Redirection:} 
@@ -54,11 +60,14 @@ natively support two fundamental execution bridges:
         hardware-dependent function calls (e.g., \texttt{HAL\_Delay()} or \texttt{UART\_Transmit()}) 
         originating from within the IR \textit{before} they are executed. Instead of attempting to 
         process the original hardware-bound function, the inline hook transparently redirects the 
-        execution flow to a software surrogate function provided by the virtual board. The virtual 
-        board executes this substituted logic without the isolated firmware being aware that the 
-        original function target was swapped. Consequently, the runtime only has to provide the 
-        capability to configure these functional substitutions, and the IR has to natively allow 
-        its internal execution targets to be altered dynamically.
+        execution flow to a software surrogate function provided by the virtual board. 
+        
+        This mechanism mirrors an API gateway or a Remote Procedure Call (RPC) in a distributed 
+        cluster. The virtual board executes this substituted logic without the isolated firmware 
+        being aware that the original function target was swapped for an external service call 
+        \cite{clements2020halucinator, hunt1999detours}. Consequently, the runtime only has to
+        provide the capability to configure these functional substitutions, and the IR has to
+        natively allow its internal execution targets to be altered dynamically.
 
         \item \textbf{Inward Bridging via Virtual Interrupt Control:}
         Embedded logic is fundamentally asynchronous, relying on Interrupt Service Routines (ISRs)
@@ -66,10 +75,13 @@ natively support two fundamental execution bridges:
         controller (e.g., an ARM NVIC), the architecture has to instantiate a dedicated,
         software-backed Virtual Interrupt Controller (VIC) within every virtual board. 
 
-        The IR has to expose execution control capabilities that allow this VIC to safely halt the 
-        main firmware loop, push the execution context to the virtual stack, and force the virtual 
-        CPU to jump to the specific ISR function pointer in memory. Once the ISR completes, the IR 
-        has to reliably restore the previous context and resume the main loop.
+        Within the cluster metaphor, this operates as an event-driven message broker
+        \cite{lamport1978time}. 
+        External hardware events are translated into asynchronous software triggers. The IR has to expose 
+        execution control capabilities that allow this VIC to safely halt the main firmware loop, 
+        push the execution context to the virtual stack, and force the virtual CPU to jump to the 
+        specific ISR function pointer in memory. Once the ISR completes, the IR has to reliably 
+        restore the previous context and resume the main loop.
 
         Furthermore, to accurately replicate physical hardware behavior in embedded systems, the 
         execution engine and the VIC have to support advanced interrupt semantics
@@ -92,8 +104,6 @@ natively support two fundamental execution bridges:
                 to restore the exact virtual CPU register state of the previously suspended ISR
                 \cite{yiu2013definitive}, preventing memory corruption during return operations.
         \end{itemize}
-
-
 \end{itemize}
 
 By mandating that the IR supports both dynamic function redirection and externally forced

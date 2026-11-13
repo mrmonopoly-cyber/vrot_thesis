@@ -1,130 +1,90 @@
 \section{The Virtual Hardware Abstraction}
 
-\paragraph*{The Blueprint-Deployment Paradigm for Embedded Components}
-To modularize the hardware abstraction, the framework models every individual embedded component 
-(e.g., a UART transceiver, a CAN controller, or a hardware timer) using a strict blueprint-deployment 
-paradigm. This pattern deliberately decouples the static definition of a hardware peripheral from 
-its active runtime state. 
+If the Universal Execution Core represents the isolated business-logic container, the surrounding 
+hardware peripherals have to be modeled as independent, supporting microservices
+\cite{dragoni2018microservices}. 
+In a physical microcontroller, the CPU and its peripherals are tightly coupled within the same silicon 
+die, sharing synchronous clocks and direct memory buses. To virtualize this architecture into a 
+distributed software topology, the framework has to systematically decouple the hardware 
+components from the execution core and orchestrate them as independent, standalone entities.
 
-To provide extensive architectural freedom, the framework does not hardcode these components into 
-the core engine. Instead, a blueprint is implemented via a dynamic plugin system. The blueprint 
-serves as a stateless, abstract template encapsulating the pre-compiled executable logic, the 
-initialization routines, and the required memory footprint of the peripheral. Because blueprints 
-are loaded as independent plugins, researchers and engineers possess the complete freedom to develop, 
-compile, and inject custom hardware accelerators or proprietary sensors without ever altering or 
-recompiling the base simulation framework. At this stage, the blueprint acts purely as a generic 
-definition; it holds no execution context and remains completely detached from the virtual board.
-
-\paragraph*{The Blueprint-Deployment Paradigm for Embedded Components}
+\paragraph*{The Blueprint-Deployment Paradigm for Hardware Microservices}
 To modularize the hardware abstraction, the framework models every individual embedded component 
 (e.g., a UART transceiver, a CAN controller, or a hardware timer) using a strict blueprint-deployment 
 paradigm. This pattern deliberately decouples the static definition of a hardware peripheral from 
 its active runtime state \cite{gamma1994design}. 
 
-To provide extensive architectural freedom, the framework does not hardcode these components into 
-the core engine. Instead, a blueprint is implemented via a dynamic plugin system \cite{szyperski2002component}. 
-The blueprint serves as a stateless, abstract template encapsulating the pre-compiled executable logic, the 
-initialization routines, and the required memory footprint of the peripheral. Because blueprints 
-are loaded as independent plugins, researchers and engineers possess the complete freedom to develop, 
-compile, and inject custom hardware accelerators or proprietary sensors without ever altering or 
-recompiling the base simulation framework, adhering to the strict open-closed principle of software 
-design \cite{meyer1988object}. At this stage, the blueprint acts purely as a generic 
-definition; it holds no execution context and remains completely detached from the virtual board.
+Conceptually mirroring a cloud container registry, the framework utilizes stateless 
+templates known as blueprints. A blueprint encapsulates the predefined logic, initialization 
+requirements, and structural definition of a specific hardware peripheral \cite{szyperski2002component}. 
+Because these blueprints are independent of the core execution engine, engineers can develop 
+custom hardware accelerators or proprietary sensors as isolated modules, adhering to the 
+strict open-closed principle of software design \cite{meyer1988object}. At this stage, the 
+blueprint acts purely as a passive image; it holds no execution context.
 
-\paragraph*{Memory Instantiation and Unidirectional Isolation}
-A deployment, conversely, is the concrete runtime instantiation of that blueprint. When the system 
-initializes a specific hardware component, it transitions the plugin blueprint into an active 
-deployment by allocating its required resources and spawning it as an independent actor. 
+\paragraph*{Container Instantiation and Provisioned Interfaces}
+A deployment is the concrete runtime instantiation of that blueprint. When the system initializes 
+a specific hardware component, the central orchestrator transitions the passive blueprint into an 
+active deployment, allocating its resources and spawning it as an independent actor within the 
+virtual node. 
 
-It is exclusively at this deployment phase that the component is granted the ability to interact 
-with the memory of the virtual board. However, this relationship is strictly unidirectional in 
-terms of architectural privilege \cite{garfinkel2003terra}. While the peripheral deployment is granted orchestrated access 
-to read and write to the board's memory, enabling the emulation of hardware-level data exchanges 
-like Direct Memory Access (DMA), the virtual board's executing firmware has absolutely no access 
-to the deployment's internal memory space, host-level threads, or private state variables \cite{haas2017bringing}. The 
-firmware remains entirely trapped within its sandbox, forced to interact with the deployment 
-solely through standard Memory-Mapped I/O (MMIO) addresses, perfectly preserving the opaque 
-nature of physical silicon \cite{patterson2013computer}.
+In a cloud cluster, a central orchestrator binds an active container to a node and provisions 
+shared volume claims or specific network interfaces \cite{verma2015large}. The framework applies 
+the exact same methodology to virtual hardware. During deployment, the orchestrator provisions a 
+dedicated, isolated communication interface between the virtual CPU and the newly spawned peripheral 
+microservice. Crucially, this establishes strict unidirectional isolation \cite{garfinkel2003terra}. 
+The peripheral deployment is granted orchestrated access to this shared interface to emulate 
+hardware-level data exchanges (such as Direct Memory Access), but the virtual board's executing 
+firmware has absolutely no access to the peripheral's internal state or computational threads 
+\cite{haas2017bringing}. The peripheral remains a black-box service.
 
-\paragraph*{Parallels to Cluster Orchestration Cycles}
-Conceptually, this paradigm applies macro-level cloud infrastructure philosophies to micro-level 
-embedded hardware. The lifecycle of a virtual peripheral heavily mirrors modern cluster deployment 
-cycles, such as container orchestration \cite{verma2015large}. 
+\subsection{Dynamic Attachment and Lifecycle Orchestration}
 
-In a cloud cluster, a stateless container image (the blueprint) is pulled from a registry and 
-instantiated into an active, running pod (the deployment). During this instantiation, the cluster 
-binds the pod to a specific computational node (the Virtual Board) and mounts specific network 
-interfaces and volume claims (the shared memory bridge). By adopting this containerized orchestration 
-model for embedded simulation, the framework transcends the rigid, monolithic structures of 
-traditional hardware emulators \cite{bellard2005qemu}, achieving unprecedented modularity, scalability, and deployment 
-flexibility within the Software-in-the-Loop (SIL) environment.
+While the blueprint paradigm defines the isolated peripheral, these disparate microservices 
+have to be bound to the execution core to synthesize a functional Electronic Control Unit (ECU). 
+This requires a orchestration mechanism that manages the initialization lifecycle 
+and routes hardware requests, functioning conceptually as a localized node orchestrator and 
+an API Gateway \cite{dragoni2018microservices}.
 
-\subsection{Dynamic Attachment and Hardware Routing}
+\paragraph*{Deterministic Lifecycle Synchronization}
+In a physical embedded system, power is applied universally, leading to chaotic, concurrent 
+hardware initialization that is highly susceptible to race conditions \cite{lamport1978time}. 
+The SIL cluster architecture eliminates this non-determinism by enforcing strict lifecycle 
+synchronization. 
 
-While the blueprint paradigm defines the theoretical capabilities of a virtual peripheral, 
-it holds no execution context. To synthesize a cohesive virtualized Electronic Control Unit 
-(ECU), the architecture requires a deterministic orchestration mechanism. This orchestration 
-binds the isolated components together at runtime, synchronizes process lifecycles, 
-and enables the dynamic interception of firmware hardware calls. Conceptually, the Virtual 
-Board acts as a localized node orchestrator, akin to a \textit{kubelet} in a cloud computing 
-environment \cite{verma2015large}, responsible for bootstrapping, mounting resources, and 
-managing its peripheral components as independent microservices.
+The parent orchestrator explicitly manages the boot sequence of the virtual node. It provisions 
+all communication interfaces and fully initializes every peripheral microservice \textit{before} 
+the Universal Execution Core is permitted to start its simulation clock. Each deployed peripheral 
+is instantiated in a suspended, waiting state. This orchestration guarantees that the peripheral 
+network is entirely established and structurally sound before the firmware can attempt to transmit 
+data or trigger hardware interrupts, mirroring the rigorous dependency resolution of modern 
+cluster deployments.
 
-\paragraph*{Memory Instantiation and Lifecycle Synchronization}
-To resolve initialization race conditions and enforce system cohesion, the framework strictly 
-avoids post-spawn handshaking between the virtual board and its peripherals \cite{lamport1978time}. 
-Instead, the parent runtime manages all memory allocation prior to process creation, mirroring 
-how a cluster orchestrator provisions shared volumes before launching a container. The framework 
-allocates a shared memory region and instantiates a pre-allocated Abstract Data Type (ADT) 
-at its base. This ADT serves as the centralized registry for routing information, shared 
-data buffers, and trap callbacks.
+\paragraph*{Hardware Interception as an API Gateway}
+Once the virtual node is fully initialized and execution begins, the framework has to handle 
+the active data flow between the CPU container and the peripheral microservices. Because the 
+firmware is executing in an isolated vacuum, its attempts to invoke hardware functions have to
+be intercepted and routed.
 
-During the instantiation phase, the parent runtime invokes the blueprint's initialization 
-routine, passing only the opaque ADT pointer. Here, the peripheral registers its specific 
-execution traps. Following this setup, the framework spawns the peripheral as a child 
-process. Inheriting the fully configured memory space, the child process immediately parks 
-its own execution via POSIX process control signals (e.g., \texttt{SIGSTOP}) \cite{stevens2013advanced}. 
-By suspending itself in the background, the peripheral waits for the virtual board's central 
-dispatcher to issue a synchronized resume signal. This architecture guarantees that peripheral threads 
-do not blindly execute or transmit phantom data before the central virtual CPU is fully 
-initialized and the simulation clock begins.
+To achieve this without incurring the massive computational overhead of traditional memory 
+emulators \cite{bellard2005qemu}, the framework acts as an transparent API Gateway or sidecar 
+proxy \cite{hunt1999detours}. When the firmware attempts to execute a hardware-specific routine, 
+the orchestrator intercepts the call at the boundary of the execution sandbox. Instead of 
+allowing a raw memory operation, the framework translates this hardware call into a structured 
+software payload, places it into the provisioned communication interface, and explicitly triggers 
+the target peripheral microservice.
 
-\paragraph*{Live Patching and Explicit Event Triggering}
-With the memory bridge established and the peripheral process parked, the framework requires 
-a highly performant mechanism to intercept the firmware's hardware requests. Traditional 
-hardware emulators rely on memory watchpoints to catch raw Memory-Mapped I/O (MMIO) 
-writes, a technique that introduces prohibitive computational overhead during execution \cite{bellard2005qemu, scharnowski2022fuzzware}. 
-To bypass this bottleneck, the architecture employs dynamic function substitution, commonly 
-referred to as live hooking or binary interception \cite{hunt1999detours}.
+\paragraph*{Asynchronous Event Routing}
+This explicit trigger acts as the catalyst for asynchronous data exchange. Upon receiving the 
+routed event, the target peripheral microservice awakens, processes the payload through its 
+independent computational threads, and dispatches the result outward to the network. By 
+decoupling the hardware interaction into an asynchronous microservice request, the virtual 
+CPU instantly returns to the main firmware loop, perfectly preserving the non-blocking, 
+parallel nature of physical hardware execution \cite{li2009effective}.
 
-Rather than trapping raw memory addresses, the framework allows the user to explicitly define 
-host-level surrogate functions that replace target hardware routines within the compiled 
-firmware (e.g., replacing a physical \texttt{uart\_send} HAL function). When the executing 
-firmware attempts to invoke the targeted hardware function, the simulation engine intercepts 
-the call and seamlessly redirects execution to the user-defined host hook. 
-
-Operating outside the strict confines of the firmware sandbox, this host-level hook manually 
-manipulates the virtual board's memory, copying the transmission payload directly into the 
-ADT's shared buffers. Once the memory is prepared, the hook explicitly asserts a trigger 
-command to the simulation context. In the cluster analogy, this behaves exactly like an API 
-gateway intercepting a frontend request and explicitly triggering an event-driven backend worker.
-
-\paragraph*{Asynchronous Thread Activation and the Cluster Reduction}
-This explicit trigger acts as the catalyst for the asynchronous data exchange. Invoking 
-the trigger fires the trap callback previously registered within the ADT. The trap utilizes 
-host-level synchronization primitives, specifically POSIX condition variables \cite{stevens2013advanced, li2009effective}, to 
-signal the sleeping background threads of the independent peripheral process. 
-
-Upon receiving the signal, the peripheral's transmission thread wakes, safely retrieves the 
-payload from the ADT memory interface, and dispatches it outward to the system's Virtual Bus. 
-By decoupling the execution using live patching and condition variables, the virtual CPU 
-instantly returns to the main firmware loop after executing the hook, perfectly preserving 
-the non-blocking, parallel nature of physical hardware execution.
-
-Ultimately, this hardware abstraction methodology completely redefines the embedded simulation 
-challenge. By isolating the computational core via an Intermediate Representation, decoupling 
-peripherals into independent active processes, and bridging them via synchronized shared 
-memory, the architecture fundamentally reduces the rigid, hardware-bound problem of ECU 
-simulation into a highly scalable, well-understood distributed cluster software problem. 
-With the internal ECU node fully orchestrated, the architectural focus shifts outward to 
-the network topology connecting these independent nodes: the Virtual Bus.
+By isolating the computational core, decoupling peripherals into independent active microservices, 
+and bridging them via orchestrated, event-driven interfaces, the architecture fundamentally 
+reduces the rigid, hardware-bound problem of ECU simulation into a highly scalable, well-understood 
+distributed cluster software problem. With the internal ECU node fully orchestrated, the 
+architectural focus shifts outward to the network topology connecting these independent nodes: 
+the Virtual Bus.

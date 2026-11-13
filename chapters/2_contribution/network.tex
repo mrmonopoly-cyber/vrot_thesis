@@ -6,54 +6,51 @@ automotive systems, this topology is dictated by copper wiring and standard phys
 protocols (e.g., CAN, LIN, Automotive Ethernet) \cite{marwedel2021embedded}. In the 
 Software-in-the-Loop (SIL) environment, this infrastructure is managed by the Virtual Bus 
 (VBus), a globally owned, dynamically allocated transport layer orchestrated directly by the 
-central simulation runtime. Continuing the cluster reduction analogy, the VBus functions 
-as a Software-Defined Network (SDN) or a lightweight service mesh \cite{verma2015large}. 
-It abstracts the complex routing topology away from the individual ECU nodes, allowing 
-them to communicate purely via standardized virtual endpoints without comprehending the 
-underlying host network.
+central simulation runtime. 
 
-\paragraph*{Decoupling the Transport Layer}
+Continuing the cluster reduction analogy, the VBus functions as a Software-Defined Network 
+(SDN) or a lightweight service mesh \cite{dragoni2018microservices}. It abstracts the complex 
+routing topology away from the individual ECU nodes, allowing them to communicate purely via 
+standardized virtual endpoints without comprehending the underlying host network infrastructure.
+
+\paragraph*{Transport-Agnostic Infrastructure}
 A foundational design principle of the framework is the strict separation of computational 
-logic from the underlying transport mechanism. A virtual UART peripheral should not be 
-hardcoded to use a specific host-level Inter-Process Communication (IPC) protocol; its sole 
-responsibility is to process UART data frames. 
+logic from the underlying transport mechanism. A virtual UART peripheral microservice should 
+not be hardcoded to use a specific host-level Inter-Process Communication (IPC) protocol; 
+its sole responsibility is to process UART data frames. 
 
-To achieve this separation, the VBus is implemented using the same dynamic plugin paradigm 
-as the embedded components \cite{szyperski2002component}. When the runtime initiates a VBus 
-deployment, the plugin executes its initialization routine within the simulator's memory space. 
-It is within this routine that the VBus establishes its specific OS-level communication channels. 
-Depending on the plugin's implementation, it may bind POSIX Unix Domain Sockets 
-(\texttt{AF\_UNIX}) \cite{stevens2013advanced}, allocate shared memory ring buffers, or even 
-spawn internal background threads for multi-node message multiplexing. However, this 
-infrastructural complexity is entirely encapsulated within the VBus deployment, remaining 
-completely opaque to the connected peripherals.
+To achieve this separation, the VBus is designed as an encapsulated, transport-agnostic 
+infrastructure. When the runtime initiates a VBus deployment, it establishes the specific 
+OS-level communication channels required for that network segment. Depending on the simulation's 
+scale, this could range from local memory ring buffers to host-level sockets, or even TCP/IP 
+for multi-machine distribution \cite{stevens2013advanced}. However, this infrastructural 
+complexity remains entirely hidden from the connected peripherals, ensuring they remain pure, 
+stateless logic components.
 
-\paragraph*{Late Binding and the VTable Interface}
-To bridge the independent peripheral process to this encapsulated transport layer, the 
-framework utilizes a late-binding memory technique via a Virtual Method Table (\texttt{vtable}) 
-\cite{meyer1988object}. When the user explicitly defines a network connection in the simulation 
-topology, the runtime extracts the \texttt{vtable} from the initialized VBus. This table 
-contains direct pointers to the bus's underlying \texttt{read} and \texttt{write} functions, 
-alongside an opaque pointer to the bus's internal state.
+\paragraph*{Dynamic Network Interface Provisioning}
+To bridge the independent peripheral microservice to this encapsulated transport layer, the 
+framework utilizes dynamic interface injection. When the user explicitly defines a network 
+connection in the simulation topology, the central orchestrator extracts a standardized I/O 
+interface from the initialized VBus and provisions it directly into the peripheral's isolated 
+memory space.
 
-The central runtime then injects this \texttt{vtable} directly into the peripheral's Abstract 
-Data Type (ADT). Within the cluster metaphor, this injection perfectly mirrors the provisioning 
-of a Container Network Interface (CNI) or a sidecar proxy: the host orchestrator seamlessly 
-wires the active container to the broader network mesh, providing standard I/O hooks without 
-altering the container's isolated logic.
+Within the cluster metaphor, this injection perfectly mirrors the dynamic provisioning of a 
+Container Network Interface (CNI) or the injection of a sidecar proxy \cite{verma2015large}. 
+The host orchestrator seamlessly wires the active container to the broader network mesh, 
+providing it with a generic "virtual cable." The peripheral does not need to know where the 
+cable routes or how the data is physically transmitted; it simply utilizes the provisioned 
+interface to broadcast its payloads.
 
-\paragraph*{Decentralized Execution}
-Crucially, because the \texttt{vtable} is injected into the peripheral's memory space, the VBus 
-does not require a monolithic, centralized broker process to actively route traffic. Bypassing 
-a central broker avoids classical distributed systems bottlenecks and latency spikes 
-\cite{lamport1978time, li2009effective}. Instead, data transfer is driven entirely by the 
-peripheral's own asynchronous background threads. 
+\paragraph*{Decentralized, Brokerless Execution}
+Crucially, because the network interface is injected directly into the peripheral's sandbox, 
+the VBus does not require a monolithic, centralized broker process to actively route traffic. 
+In traditional distributed simulation, a central message broker often becomes a primary 
+bottleneck, introducing artificial latency spikes \cite{lamport1978time, li2009effective}. 
 
-When a peripheral's transmission thread requires outward communication, it blindly invokes the 
-\texttt{write} pointer from its inherited \texttt{vtable}. This seamlessly executes the VBus 
-plugin's native IPC logic, such as a \texttt{libc::write} to a Unix socket, directly from within 
-the peripheral's execution context. This decentralized execution model guarantees maximum 
-throughput. By abstracting the OS-level sockets behind a polymorphic \texttt{vtable}, the 
-architecture grants engineers the flexibility to swap underlying SIL transport layers (e.g., 
-transitioning from local Unix sockets to TCP/IP for distributed, multi-machine simulation) 
-without ever altering the peripheral logic or the firmware itself \cite{gamma1994design}.
+By bypassing a central broker, the framework achieves a decentralized execution model. 
+Data transfer is driven entirely by the peripheral's own asynchronous background threads. 
+When a peripheral requires outward communication, its threads push the payload directly 
+through the injected interface, seamlessly and invisibly executing the underlying IPC logic. 
+This brokerless architecture guarantees maximum throughput and grants engineers the ultimate 
+flexibility to swap SIL transport layers without ever altering the peripheral logic, the 
+firmware itself, or the temporal accuracy of the simulation \cite{gamma1994design}.

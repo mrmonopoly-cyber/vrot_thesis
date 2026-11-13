@@ -55,7 +55,7 @@ In modern industrial workflows, MIL relies on highly specialized modeling enviro
 control theory of a single system, it inherently demands homogeneity \cite{broy2006challenges}.
 Simulating a distributed network at the MIL level requires every constituent board to be modeled
 in the same environment (e.g., Simulink). It cannot naturally co-simulate a mathematical node
-alongside a legacy node executing bare-metal C code, effectively breaking the network validation
+alongside a node executing bare-metal C code, effectively breaking the network validation
 chain \cite{edwards1997design}.
 
 %TODO: add an image about the model
@@ -82,7 +82,7 @@ technologies and architectural paradigms, which generally fall into three catego
         software stubs. While effective for isolated testing, executing these 
         frameworks on a host PC (often referred to as dual-target execution) requires strict 
         architectural decoupling. This forces developers to manually refactor substantial
-        amounts of legacy code simply to isolate the business logic from the hardware 
+        amounts of code simply to isolate the business logic from the hardware 
         dependencies \cite{grenning2011test}.
 
     \item \textbf{Standardized Automotive Middleware (AUTOSAR):} In highly regulated 
@@ -111,7 +111,7 @@ technologies and architectural paradigms, which generally fall into three catego
 \textbf{The Distributed Limitation}: Because SIL requires hardware abstraction via mocking or
 strict middleware, forcing an entire heterogeneous network into a single SIL environment is
 practically and economically unfeasible \cite{broy2006challenges}. It requires completely
-refactoring legacy boards into unified architectures (like AUTOSAR or SystemC) simply to allow
+refactoring boards into unified architectures (like AUTOSAR or SystemC) simply to allow
 them to communicate virtually with the newer nodes \cite{kramer2015autosar}.
 
 %TODO: add an image about the model
