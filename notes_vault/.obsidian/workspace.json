@@ -13,7 +13,7 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "VROT Thesis notes.md",
+                "file": "System.md",
                 "mode": "source",
                 "source": false,
                 "backlinks": true,
@@ -28,7 +28,7 @@
                 }
               },
               "icon": "lucide-file",
-              "title": "VROT Thesis notes"
+              "title": "System"
             }
           }
         ]
@@ -212,8 +212,9 @@
   },
   "active": "cc5f76596f1f7a51",
   "lastOpenFiles": [
-    "Objective.md",
+    "System.md",
     "VROT Thesis notes.md",
+    "Objective.md",
     "Ideal solution.md",
     "Untitled 2.md",
     "Problem statement.md",
