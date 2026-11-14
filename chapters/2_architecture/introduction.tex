@@ -1,0 +1,24 @@
+Chapter \ref{ch:overview} established the necessity for a Compiled-SIL framework capable of testing
+distributed, heterogeneous embedded systems without relying on physical hardware. Building upon
+that foundation, this chapter defines the conceptual architecture of the proposed solution.
+
+The core objective of this chapter is to reframe the simulation problem. Rather than
+approaching SIL as a hardware emulation challenge, this chapter converts the problem into one of
+distributed systems architecture. By shifting the paradigm to a software-defined distributed
+system, the architecture eliminates the need to account for physical hardware constraints.
+Instead, every physical component of the embedded system is abstracted and redefined as basic
+software logic.
+
+To present this conceptual architecture, the chapter is structured into two primary sections:
+\begin{enumerate}
+    \item \textbf{The Conversion to a Distributed System:}
+        The first section details the translation of the physical multi-node system into a
+        distributed software environment. It redefines the core ontology
+        of the system, establishing how the embedded board, its execution logic,
+        hardware peripherals (UART, GPIO, etc.), and physical buses are converted into decoupled
+        software routines, microservices, and virtual communication channels.
+
+    \item \textbf{Fulfilling the System Objectives:}
+        The second section evaluates this new distributed representation and
+        demonstrates how it solves the core objectives outlined in Chapter \ref{ch:overview}.
+\end{enumerate}
