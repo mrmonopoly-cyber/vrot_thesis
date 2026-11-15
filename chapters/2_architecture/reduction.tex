@@ -1,1 +1,26 @@
-\section{The Conversion to a Distributed System}
+\section{The Conversion to a Distributed System}\label{sec:reduction_mechanics}
+
+This section details the architectural mechanics of reducing the physical embedded system to a
+distributed software environment.
+Translating the physical architecture into the Compiled-SIL framework requires 
+systematically replacing hardware layers with equivalent host operating system constructs, 
+ensuring the application firmware's logical execution model remains intact.
+
+This structural transformation is executed across three distinct architectural layers:
+
+\begin{enumerate}
+    \item \textbf{The Virtual Node Layer:} The physical microcontroller is abstracted into a 
+        standalone host process. This requires decoupling the bare-metal firmware from its 
+        target Instruction Set Architecture (ISA) and compiling the application logic directly 
+        for the host machine.
+    \item \textbf{The Peripheral Abstraction Layer:} On-chip silicon peripherals are replaced 
+        by auxiliary software routines that emulate local hardware co-processing, preserving 
+        the non-blocking execution of the main application loop.
+    \item \textbf{The Virtual Bus Topology:} The physical communication buses connecting the 
+        distinct boards are substituted with host-level Inter-Process Communication (IPC) 
+        mechanisms to establish a purely virtual network topology.
+\end{enumerate}
+
+The subsequent subsections detail the realization of each layer, demonstrating how the physical 
+constraints of the embedded hardware are systematically stripped away to produce a distributed
+software system.
