@@ -1,7 +1,7 @@
-\subsection{Execution core}\label{subsec:execution_core}
+\subsection{Execution Core}\label{subsec:execution_core}
 
-The realization of the virtual node requires executing unmodified bare-metal firmware 
-within a standalone host process. However, directly transferring application logic from 
+The realization of the execution core requires executing unmodified bare-metal firmware 
+within an isolated host process. However, directly transferring application logic from 
 a physical microcontroller to a host operating system introduces two fundamental 
 architectural conflicts:
 
@@ -19,7 +19,7 @@ architectural conflicts:
         segmentation, triggering immediate segmentation faults \cite{silberschatz2018operating}.
 \end{itemize}
 
-\paragraph*{Toolchain and symbol incompatibility: }
+\paragraph*{Toolchain and Symbol Incompatibility}
 To resolve the toolchain and symbol incompatibility without modifying the original 
 application codebase, the firmware must be processed by a compilation toolchain 
 capable of directly digesting the embedded sources. While this process may leverage 
@@ -30,13 +30,13 @@ generate a host-compatible execution binary:
 
 \begin{itemize}
     \item \textbf{Compiler Extensions:} Embedded sources frequently rely on target-specific 
-        compiler attributes, and built-in functions (e.g., interrupt directives or 
+        compiler attributes and built-in functions (e.g., interrupt directives or 
         hardware-specific optimization flags). The toolchain must be capable of safely 
         parsing, mapping, or abstracting these extensions to extract the pure algorithmic 
         logic without triggering compilation errors.
     \item \textbf{Inline Assembly:} Bare-metal applications often embed physical ISA 
         instructions directly within the source (e.g., wait-for-interrupt commands or 
-        memory barriers). Because the target software environment utilizes a different 
+        memory barriers). Because the software-defined distributed system utilizes a different 
         instruction set architecture, these inline assembly blocks must be intercepted at 
         compile time and neutralized.
     \item \textbf{Hardware Linker Symbols:} Firmware initialization routines strictly depend 
@@ -52,7 +52,7 @@ code, the mitigation strategies must be tailored to the language and architectur
 toolchain:
 
 \begin{itemize}
-    \item Resolving Extensions and Linker Symbols in C/C++:
+    \item \textbf{Resolving Extensions and Linker Symbols in C/C++:}
         For embedded systems predominantly written in C and C++, the compilation phase can
         leverage the flexibility of the C preprocessor. Hardware-specific compiler extensions
         (such as \texttt{\_\_irq} or \texttt{\_\_packed}) and missing hardware linker symbols can
@@ -64,17 +64,17 @@ toolchain:
         linker scripts during the host compilation, satisfying the build requirements without
         altering the firmware files.
 
-    \item Resolving Extensions and Linker Symbols in Modern Languages:
+    \item \textbf{Resolving Extensions and Linker Symbols in Modern Languages:}
         Modern systems programming languages, such as Rust and Zig, feature stricter compiler
         front-ends and integrated build systems that lack a traditional C-style preprocessor.
         Consequently, bypassing unrecognized target-specific attributes or synthesizing hardware
-        linker symbols cannot be achieved through simple header injection. For these environments,
+        linker symbols cannot be achieved through simple header injection. For these languages,
         the structural solution requires maintaining a custom toolchain, specifically, forking
         the compiler. This allows developers to explicitly patch the compiler's front-end to
         natively recognize and safely ignore embedded-specific directives during Abstract Syntax
         Tree (AST) generation \cite{aho2007compilers}.
 
-    \item Neutralizing Inline Assembly:
+    \item \textbf{Neutralizing Inline Assembly:}
         Regardless of the programming language, inline assembly presents the most rigid
         architectural barrier. Because these blocks contain raw, target-specific ISA
         instructions (e.g., ARM assembly), they bypass standard semantic checks and will cause the
@@ -87,7 +87,7 @@ toolchain:
         instructions.
 \end{itemize}
 
-\paragraph*{Direct Memory Access:}
+\paragraph*{Direct Memory Access}
 To resolve the conflict between the firmware's reliance on a flat physical address space and the
 host operating system's strict virtual memory protections, the memory model must be abstracted
 during the compilation phase. Because the original source code cannot be modified to use
@@ -105,7 +105,7 @@ direct memory operations safely within the allocated block. This structural alig
 ensures spatial memory safety and complies with host kernel boundaries, eliminating the
 need for costly active memory interception or address translation during execution.
 
-\paragraph*{Inert Memory-Mapped I/O and semantic divergence:}
+\paragraph*{Inert Memory-Mapped I/O and Semantic Divergence}
 Although the aforementioned compilation and memory abstraction techniques successfully yield 
 a host-executable binary that respects virtual memory boundaries, they expose a 
 logical problem. In a physical embedded architecture, the HAL governs the system by reading and
@@ -125,16 +125,16 @@ physical hardware, the firmware's control flow inevitably stalls or branches inc
 Thus, while the application successfully executes within the host process, its logical 
 progression no longer reflects the true semantics of the original source code.
 
-\paragraph*{Semantic restoration via dynamic function interception}
+\paragraph*{Semantic Restoration via Dynamic Function Interception}
 To resolve the semantic divergence caused by inert Memory-Mapped I/O, the execution core 
 must re-establish functional hardware interactions without violating the strict mandate 
 against modifying the original source code. Rather than altering the firmware prior to 
-compilation, the framework resolves this by intercepting  
-functions directly within the logic of the running simulated program.
+compilation, the framework resolves this by intercepting functions directly within the logic 
+of the running simulated program.
 
 This interception is achieved through dynamic binary hooking. When the virtual node is 
-instantiated the runtime of the simulation dynamically overwrites the prologue of the problematic 
-functions with an assembly trampoline, an unconditional jump instruction injected directly into
+instantiated, the simulation runtime dynamically overwrites the prologue of the problematic 
+functions with an assembly trampoline—an unconditional jump instruction injected directly into
 the function's body \cite{luk2005pin}. 
 
 Consequently, when the firmware's application logic invokes a hardware-dependent 
@@ -147,11 +147,11 @@ methodologies, such as the HAL-centric interception demonstrated by HALucinator
 By altering the function bodies strictly at the execution level, the application's core 
 algorithmic logic executes exactly as designed, while its low-level hardware interactions 
 are seamlessly adapted to interface with the virtual peripherals. This ensures that the 
-firmware source files remain completely unaltered, successfully bridging the gap between 
-the embedded logic and the new distributed simulation environment.
+firmware source files remain unaltered, bridging the gap between 
+the embedded logic and the simulation.
 
-\paragraph*{Asynchronous control flow and absent hardware interrupts:}
-However, dynamic HAL interception is a synchronous mechanism, it relies 
+\paragraph*{Asynchronous Control Flow and Absent Hardware Interrupts}
+However, dynamic HAL interception is a synchronous mechanism; it relies 
 on the firmware actively invoking a hardware routine. While this technique successfully 
 restores software-initiated hardware interactions, it exposes a final architectural void 
 within the execution core: the loss of asynchronous control flow. In a physical embedded 
@@ -172,14 +172,14 @@ are never triggered, and the event-driven segments of the application logic rema
 orphaned. Without a mechanism to represent and inject these asynchronous preemptions, the 
 virtual node remains fundamentally incapable of reacting to environmental stimuli.
 
-\paragraph*{Restoring asynchronous preemption via a Virtual Interrupt Controller:}
+\paragraph*{Restoring Asynchronous Preemption via a Virtual Interrupt Controller}
 To resolve the absence of physical interrupt hardware, the execution core must be augmented with
 an intermediate software layer, a Virtual Interrupt Controller (VIC), situated directly between the
-overarching simulation runtime and the executing firmware logic. This intermediate runtime acts as
+overarching simulation runtime and the executing firmware logic. This virtual controller acts as
 the software equivalent of a physical hardware interrupt controller, managing
 the asynchronous injection of events into the otherwise continuous main execution loop.
 
-When the broader simulation environment generates an external event (such as a virtual timer
+When the simulation generates an external event (such as a virtual timer
 expiration), it signals the VIC. The VIC subsequently orchestrates a
 software-level context switch. It gracefully suspends the progression of the simulated main loop,
 preserves the current execution state, and redirects the virtual CPU's execution flow to the
@@ -207,5 +207,5 @@ managing:
 
 By embedding this Virtual Interrupt Controller within the execution core, the framework fully
 restores the event-driven architecture of the embedded system. The unmodified firmware can now 
-react to asynchronous stimuli from the distributed simulation environment with the exact
-deterministic control flow it would exhibit on physical silicon.
+react to asynchronous stimuli from the distributed simulation with the same control flow it would
+exhibit on physical silicon.
