@@ -3,9 +3,11 @@ distributed, heterogeneous embedded systems without relying on physical hardware
 that foundation, this chapter defines the conceptual architecture of the proposed solution.
 
 The core objective of this chapter is to reframe the simulation problem through a system reduction. 
-In systems engineering, a reduction transforms a physically constrained architecture into a
-logically equivalent abstraction, preserving the necessary behavioral logic while discarding
-physical implementation details \cite{kramer2007abstraction, lee2015embedded}. 
+Rooted in the foundational engineering principle of abstraction \cite{kramer2007abstraction}, 
+this reduction transforms a physically constrained architecture into a logically equivalent 
+model, preserving the core cyber-physical behavioral logic while deliberately discarding 
+the underlying hardware implementation details \cite{lee2015embedded}.
+
 Rather than approaching SIL as a hardware emulation challenge, this chapter reduces the multi-node
 embedded problem into one of distributed systems architecture. By shifting the paradigm to a
 software-defined distributed system, the architecture eliminates the need to account for physical
@@ -21,7 +23,7 @@ To present this conceptual architecture, the chapter is structured into three pr
 
     \item \textbf{Reduction of an embedded system to distributed software environment:}
         The second section details the translation of the physical multi-node system into a
-        distributed software environment. It redefines the core ontology
+        distributed software environment. It redefines the core 
         of the system, establishing how the embedded board, its execution logic,
         hardware peripherals (UART, GPIO, etc.), and physical buses are converted into decoupled
         software routines, microservices, and virtual communication channels.
