@@ -1,7 +1,7 @@
 \section{Purpose of the reduction}
 
-The primary motivation for reducing the physical embedded system to a 
-software environment is to bypass emulation entirely.
+The primary motivation for reducing the physical embedded system to a
+software-defined distributed system is to bypass emulation entirely.
 
 As established in Chapter \ref{ch:overview}, achieving cycle-accurate time precision and 
 microarchitectural fault detection falls outside the focus of this thesis. The proposed 
@@ -9,57 +9,57 @@ framework targets the logical testing of application firmware designed for bare-
 execution, specifically, bare-metal state machines, asynchronous event loops, and 
 inter-board interactions.
 
-Abstracting the hardware layer provides three structural advantages:
+Abstracting the hardware provides three structural advantages:
 
 \begin{itemize}
     \item It decouples the application logic from the underlying Instruction Set Architecture (ISA)
         \cite{sangiovanni2012platform}.
     \item It enables direct runtime state introspection from the host operating system, avoiding
         the complexity of hardware debuggers or emulator memory probing \cite{zeller2009debugging}.
-    \item It allows developers to flexibly model dynamic physical topologies via software routing
+    \item It allows developers to model physical topologies via software routing
         rather than rewiring physical buses \cite{mckeown2008openflow, kreutz2015software}.
 \end{itemize}
 
-From now on, the software environment is modeled as a distributed system.
 Foundational theory defines a distributed system as a collection of 
-autonomous computing elements, nodes, that maintain independent execution contexts and coordinate 
+autonomous computing elements that maintain independent execution contexts and coordinate 
 via message passing, lacking a shared global memory or global clock 
 \cite{lamport1978time, enslow1978what, foster2001anatomy}. A heterogeneous multi-board
 embedded system is inherently governed by this exact distributed computing paradigm 
 \cite{broy2006challenges}.
 
-The reduction is viable because the physical properties of the embedded 
-network map directly onto foundational operating system constructs, preserving system logic 
+The system reduction is viable because the physical properties of the embedded 
+system map directly onto operating system constructs, preserving system logic 
 while shedding the silicon substrate:
 
 \begin{itemize}
-    \item \textbf{Node Isolation:} The physical boundary of a microcontroller, comprising its 
-        execution core and physical RAM, is mapped to a dedicated operating system process 
-        (or process group). The host kernel's virtual memory management enforces the same 
-        strict address space isolation originally provided by the physical chip 
+    \item \textbf{Node Isolation:} The physical boundary of a microcontroller is mapped to a
+        dedicated operating system process group.
+        The host kernel's virtual memory management enforces the same 
+        address space isolation originally provided by the physical chip 
         \cite{saltzer1975protection, denning1970virtual}.
 
     \item \textbf{Hardware Co-processing:} In an embedded board, silicon peripherals 
         (e.g., UART or CAN controllers) operate in parallel with the main CPU, exchanging 
-        data via memory-mapped registers \cite{ernst1998codesign}. In the software simulation, 
-        this peripherals maps to auxiliary background processes or daemon routines. 
-        The main application offloads peripheral I/O to these routines via 
+        data via memory-mapped registers \cite{ernst1998codesign}. In the virtual board, 
+        these peripherals map to auxiliary background processes. 
+        The execution core offloads peripheral I/O to these routines via 
         shared memory and Inter-Process Communication (IPC) channels.
 
     \item \textbf{Decoupled Communication:} Embedded boards do not share physical memory; 
         they interact by transmitting discrete data frames over asynchronous physical buses 
-        (e.g., CAN, RS-485) \cite{leen2002expanding}. The software environment mirrors this 
-        by replacing physical buses with Inter-Process Communication (IPC) channels, ensuring 
-        that nodes exchange digital payloads without violating inter-node memory 
+        (e.g., CAN, RS-485) \cite{leen2002expanding}. The simulation environment 
+        mirrors this by replacing physical buses with Inter-Process Communication (IPC) channels,
+        ensuring that virtual boards exchange digital payloads without violating inter-node memory 
         isolation \cite{liedtke1995micro}.
 
-    \item \textbf{Concurrent Execution:} Physical embedded boards operate independently in 
-        true hardware parallelism. The target environment preserves this independence by 
-        utilizing the host operating system's scheduler to execute the isolated virtual 
-        nodes concurrently \cite{hoare1978communicating}.
+    \item \textbf{Concurrent Execution:} Physical embedded boards operate in parallel.
+        The simulation environment replicates this
+        by utilizing the host operating system's scheduler to execute the isolated
+        virtual nodes concurrently \cite{hoare1978communicating}.
 \end{itemize}
 
-By mapping these physical properties to foundational operating system constructs, the 
-heterogeneous embedded system's architecture is effectively modeled within a software environment.
-This abstraction provides the foundation required to realize the Compiled-SIL framework introduced
-in Chapter \ref{ch:overview}.
+By mapping these physical properties to foundational operating system constructs, a distributed
+embedded system is effectively modeled within a hardware-independent simulation environment.
+This abstraction provides the foundation required to realize the Compiled-SIL framework
+introduced in Chapter \ref{ch:overview}.
+
