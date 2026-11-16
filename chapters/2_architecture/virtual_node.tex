@@ -8,7 +8,7 @@ architectural conflicts:
 \begin{itemize}
     \item \textbf{Toolchain and symbol incompatibility:} Bare-metal source code is 
         coupled to specific embedded toolchains and target Instruction Set Architectures (ISAs) 
-        \cite{marwedel2011embedded}. The firmware sources frequently utilize hardware-specific 
+        \cite{marwedel2021embedded}. The firmware sources frequently utilize hardware-specific 
         compiler extensions, hardware intrinsics, and reserved symbols. Consequently, the 
         unmodified codebase cannot be directly recompiled for a standard host operating system, 
         as host compilers cannot resolve these embedded-specific constructs.
@@ -107,17 +107,17 @@ need for costly active memory interception or address translation during executi
 
 \paragraph*{Inert Memory-Mapped I/O and semantic divergence:}
 Although the aforementioned compilation and memory abstraction techniques successfully yield 
-a host-executable binary that respects virtual memory boundaries, they expose a critical 
-logical disconnect at the Hardware Abstraction Layer (HAL). In a physical embedded 
-architecture, the HAL governs the system by reading and writing to Memory-Mapped I/O (MMIO) 
-registers. These registers are inherently dynamic; they are continuously and concurrently 
+a host-executable binary that respects virtual memory boundaries, they expose a 
+logical problem. In a physical embedded architecture, the HAL governs the system by reading and
+writing to Memory-Mapped I/O (MMIO) registers.
+These registers are inherently dynamic; they are continuously and concurrently 
 driven by autonomous silicon peripherals that update status flags, hardware counters, and 
-data buffers in the background \cite{lee2015introduction}.
+data buffers in the background \cite{lee2015embedded}.
 
 Within the execution core, the linear memory space successfully allocates addresses 
 for these registers, but the underlying silicon co-processors are absent. Consequently, the 
 hardware registers are reduced to completely inert memory locations. When the firmware writes 
-to a control register, no physical peripheral is actuated. More critically, when the HAL polls 
+to a control register, no physical peripheral is actuated. More critically, when a function polls 
 a status register (e.g., actively blocking in a \texttt{while} loop to wait for a timer 
 expiration flag or a transmission-complete bit), the expected hardware-driven state change 
 never occurs. Because these specific memory addresses are no longer concurrently updated by 
@@ -133,11 +133,11 @@ compilation, the framework resolves this by intercepting
 functions directly within the logic of the running simulated program.
 
 This interception is achieved through dynamic binary hooking. When the virtual node is 
-instantiated the runtime of the simulation dynamically overwrites the prologue of these original
-HAL functions with an assembly trampoline, an unconditional jump instruction injected directly into
+instantiated the runtime of the simulation dynamically overwrites the prologue of the problematic 
+functions with an assembly trampoline, an unconditional jump instruction injected directly into
 the function's body \cite{luk2005pin}. 
 
-Consequently, when the firmware's application logic invokes a hardware-dependent HAL 
+Consequently, when the firmware's application logic invokes a hardware-dependent 
 routine, the trampoline immediately redirects the execution flow away from the inert 
 memory operations and routes it to a custom, host-aware software implementation defined
 in the simulation. This technique mirrors high-level firmware rehosting 
@@ -155,31 +155,29 @@ However, dynamic HAL interception is a synchronous mechanism, it relies
 on the firmware actively invoking a hardware routine. While this technique successfully 
 restores software-initiated hardware interactions, it exposes a final architectural void 
 within the execution core: the loss of asynchronous control flow. In a physical embedded 
-architecture, system reactivity is governed by hardware interrupts \cite{marwedel2011embedded}.
+architecture, system reactivity is governed by hardware interrupts \cite{marwedel2021embedded}.
 External physical events, such as a timer expiration or the arrival of a bus message, generate
 hardware signals. 
 A dedicated hardware interrupt controller intercepts these signals to instantly preempt the main
 CPU execution, safely saving the processor state and injecting an Interrupt Service Routine
 (ISR) into the execution pipeline \cite{yiu2013definitive}.
 
-Within the virtualized execution core, this physical interrupt infrastructure is entirely 
+Within the execution core, this physical interrupt infrastructure is entirely 
 absent. Because the firmware has been decoupled from its target ISA and operates within a 
 standard host process, the virtual node possesses no physical IRQ lines, no hardware 
 interrupt controller, and no native mechanism to map host-level events to embedded ISRs. 
-The runtime executes the IR's main control loop continuously, but it cannot organically 
+The execution core executes the main control loop continuously, but it cannot organically 
 preempt itself when an external simulation event occurs. Consequently, the firmware's ISRs 
 are never triggered, and the event-driven segments of the application logic remain entirely 
 orphaned. Without a mechanism to represent and inject these asynchronous preemptions, the 
-virtual node remains fundamentally incapable of reacting to environmental stimuli or incoming 
-inter-node communications.
+virtual node remains fundamentally incapable of reacting to environmental stimuli.
 
 \paragraph*{Restoring asynchronous preemption via a Virtual Interrupt Controller:}
 To resolve the absence of physical interrupt hardware, the execution core must be augmented with
 an intermediate software layer, a Virtual Interrupt Controller (VIC), situated directly between the
 overarching simulation runtime and the executing firmware logic. This intermediate runtime acts as
 the software equivalent of a physical hardware interrupt controller, managing
-the asynchronous injection of events into the otherwise continuous main execution loop
-\cite{bellard2005qemu}.
+the asynchronous injection of events into the otherwise continuous main execution loop.
 
 When the broader simulation environment generates an external event (such as a virtual timer
 expiration), it signals the VIC. The VIC subsequently orchestrates a
@@ -190,7 +188,7 @@ restores the saved context and resumes the main loop from the exact point of pre
 true asynchronous reactivity.
 
 Furthermore, to fully preserve the application's logical semantics, this intermediate runtime
-cannot merely inject function calls; it must accurately model the complex state machine of a
+cannot merely inject function calls; it must model the complex state machine of a
 physical hardware interrupt controller. Beyond simple preemption, the VIC is responsible for
 managing:
 

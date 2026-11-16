@@ -179,17 +179,6 @@
     url={https://api.semanticscholar.org/CorpusID:17030093}
 }
 
-@inproceedings{kramer2015autosar,
-    author = {Schreiner, Dietmar and Goschka, Karl},
-    year = {2007},
-    month = {08},
-    pages = {635 - 641},
-    title = {A component model for the AUTOSAR virtual function bus},
-    volume = {2},
-    isbn = {0-7695-2870-8},
-    doi = {10.1109/COMPSAC.2007.12}
-}
-
 @book{black2009systemc,
     title={SystemC: From the ground up},
     author={Black, David C and Donovan, Jack and Bunton, Bill and Keerthi, Anna},
@@ -253,26 +242,6 @@
     isbn = {978-0-7695-3132-8},
     journal = {Electrical Engineering and Computer Sciences},
     doi = {10.1109/ISORC.2008.25}
-}
-
-@article{lamport1978time,
-    author = {Lamport, Leslie},
-    title = {Time, clocks, and the ordering of events in a distributed system},
-    year = {1978},
-    issue_date = {July 1978},
-    publisher = {Association for Computing Machinery},
-    address = {New York, NY, USA},
-    volume = {21},
-    number = {7},
-    issn = {0001-0782},
-    url = {https://doi.org/10.1145/359545.359563},
-    doi = {10.1145/359545.359563},
-    abstract = {The concept of one event happening before another in a distributed system is examined, and is shown to define a partial ordering of the events. A distributed algorithm is given for synchronizing a system of logical clocks which can be used to totally order the events. The use of the total ordering is illustrated with a method for solving synchronization problems. The algorithm is then specialized for synchronizing physical clocks, and a bound is derived on how far out of synchrony the clocks can become.},
-    journal = {Commun. ACM},
-    month = jul,
-    pages = {558–565},
-    numpages = {8},
-    keywords = {clock synchronization, computer networks, distributed systems, multiprocess systems}
 }
 
 @article{gerstlauer2009electronic,
@@ -395,14 +364,6 @@
     publisher={Morgan Kaufmann}
 }
 
-@book{stevens2013advanced,
-    title={Advanced Programming in the UNIX Environment},
-    author={Stevens, W Richard and Rago, Stephen A},
-    edition={3rd},
-    year={2013},
-    publisher={Addison-Wesley Professional}
-}
-
 @INPROCEEDINGS{bringmann2008model,
     author={Bringmann, Eckard and Krämer, Andreas},
     booktitle={2008 1st International Conference on Software Testing, Verification, and Validation}, 
@@ -473,15 +434,6 @@
     url = {http://web/conference/usenixsecurity18/presentation/corteggiani},
     publisher = {USENIX Association},
     month = aug
-}
-
-@book{yiu2013definitive,
-    title={The Definitive Guide to ARM{\textregistered} Cortex{\textregistered}-M3 and Cortex{\textregistered}-M4 Processors},
-    author={Yiu, Joseph},
-    year={2013},
-    publisher={Newnes},
-    edition={3rd},
-    note={Provides foundational mechanisms for NVIC priority preemption, BASEPRI/PRIMASK masking, and hardware context unstacking}
 }
 
 @INPROCEEDINGS{pinto2019virtualization,
@@ -719,8 +671,6 @@
   publisher = {Addison-Wesley},
   isbn      = {978-0-13-214301-1}
 }
-<<<<<<< HEAD
-=======
 
 @article{lamport1978time,
     author = {Lamport, Leslie},
@@ -740,18 +690,6 @@
     pages = {558–565},
     numpages = {8},
     keywords = {multiprocess systems, distributed systems, computer networks, clock synchronization}
-}
-
-@ARTICLE{enslow1978what,
-    author={Enslow, P.H.},
-    journal={Computer}, 
-    title={What is a "Distributed" Data Processing System?}, 
-    year={1978},
-    volume={11},
-    number={1},
-    pages={13-21},
-    keywords={Data processing;Hardware;Control systems;Operating systems;Intelligent networks;Communication system control;Distributed processing;System performance},
-    doi={10.1109/C-M.1978.217901}
 }
 
 @inproceedings{enslow1978what,
@@ -930,4 +868,65 @@ numpages = {14}
     publisher = {SAGE Publications},
     doi       = {10.1109/CCGRID.2001.923162}
 }
->>>>>>> c6f9ef3 (feat(chapter 2 [new]): added comparison section)
+
+@book{levine1999linkers,
+  title={Linkers and Loaders},
+  author={Levine, John R},
+  year={1999},
+  publisher={Morgan Kaufmann}
+}
+
+@book{aho2007compilers,
+  title={Compilers: Principles, Techniques, \& Tools},
+  author={Aho, Alfred V and Lam, Monica S and Sethi, Ravi and Ullman, Jeffrey D},
+  edition={2nd},
+  year={2006},
+  publisher={Pearson Education}
+}
+
+@article{10.1145/1064978.1065034,
+author = {Luk, Chi-Keung and Cohn, Robert and Muth, Robert and Patil, Harish and Klauser, Artur and Lowney, Geoff and Wallace, Steven and Reddi, Vijay Janapa and Hazelwood, Kim},
+title = {Pin: building customized program analysis tools with dynamic instrumentation},
+year = {2005},
+issue_date = {June 2005},
+publisher = {Association for Computing Machinery},
+address = {New York, NY, USA},
+volume = {40},
+number = {6},
+issn = {0362-1340},
+url = {https://doi.org/10.1145/1064978.1065034},
+doi = {10.1145/1064978.1065034},
+abstract = {Robust and powerful software instrumentation tools are essential for program analysis tasks such as profiling, performance evaluation, and bug detection. To meet this need, we have developed a new instrumentation system called Pin. Our goals are to provide easy-to-use, portable, transparent, and efficient instrumentation. Instrumentation tools (called Pintools) are written in C/C++ using Pin's rich API. Pin follows the model of ATOM, allowing the tool writer to analyze an application at the instruction level without the need for detailed knowledge of the underlying instruction set. The API is designed to be architecture independent whenever possible, making Pintools source compatible across different architectures. However, a Pintool can access architecture-specific details when necessary. Instrumentation with Pin is mostly transparent as the application and Pintool observe the application's original, uninstrumented behavior. Pin uses dynamic compilation to instrument executables while they are running. For efficiency, Pin uses several techniques, including inlining, register re-allocation, liveness analysis, and instruction scheduling to optimize instrumentation. This fully automated approach delivers significantly better instrumentation performance than similar tools. For example, Pin is 3.3x faster than Valgrind and 2x faster than DynamoRIO for basic-block counting. To illustrate Pin's versatility, we describe two Pintools in daily use to analyze production software. Pin is publicly available for Linux platforms on four architectures: IA32 (32-bit x86), EM64T (64-bit x86), Itanium®, and ARM. In the ten months since Pin 2 was released in July 2004, there have been over 3000 downloads from its website.},
+journal = {SIGPLAN Not.},
+month = jun,
+pages = {190–200},
+numpages = {11},
+keywords = {dynamic compilation, instrumentation, program analysis tools}
+}
+
+@inproceedings{luk2005pin,
+    author = {Luk, Chi-Keung and Cohn, Robert and Muth, Robert and Patil, Harish and Klauser, Artur and Lowney, Geoff and Wallace, Steven and Reddi, Vijay Janapa and Hazelwood, Kim},
+    title = {Pin: building customized program analysis tools with dynamic instrumentation},
+    year = {2005},
+    isbn = {1595930566},
+    publisher = {Association for Computing Machinery},
+    address = {New York, NY, USA},
+    url = {https://doi.org/10.1145/1065010.1065034},
+    doi = {10.1145/1065010.1065034},
+    abstract = {Robust and powerful software instrumentation tools are essential for program analysis tasks such as profiling, performance evaluation, and bug detection. To meet this need, we have developed a new instrumentation system called Pin. Our goals are to provide easy-to-use, portable, transparent, and efficient instrumentation. Instrumentation tools (called Pintools) are written in C/C++ using Pin's rich API. Pin follows the model of ATOM, allowing the tool writer to analyze an application at the instruction level without the need for detailed knowledge of the underlying instruction set. The API is designed to be architecture independent whenever possible, making Pintools source compatible across different architectures. However, a Pintool can access architecture-specific details when necessary. Instrumentation with Pin is mostly transparent as the application and Pintool observe the application's original, uninstrumented behavior. Pin uses dynamic compilation to instrument executables while they are running. For efficiency, Pin uses several techniques, including inlining, register re-allocation, liveness analysis, and instruction scheduling to optimize instrumentation. This fully automated approach delivers significantly better instrumentation performance than similar tools. For example, Pin is 3.3x faster than Valgrind and 2x faster than DynamoRIO for basic-block counting. To illustrate Pin's versatility, we describe two Pintools in daily use to analyze production software. Pin is publicly available for Linux platforms on four architectures: IA32 (32-bit x86), EM64T (64-bit x86), Itanium®, and ARM. In the ten months since Pin 2 was released in July 2004, there have been over 3000 downloads from its website.},
+    booktitle = {Proceedings of the 2005 ACM SIGPLAN Conference on Programming Language Design and Implementation},
+    pages = {190–200},
+    numpages = {11},
+    keywords = {dynamic compilation, instrumentation, program analysis tools},
+    location = {Chicago, IL, USA},
+    series = {PLDI '05}
+}
+
+
+@book{yiu2013definitive,
+  title={The Definitive Guide to ARM Cortex-M3 and Cortex-M4 Processors},
+  author={Yiu, Joseph},
+  edition={3rd},
+  year={2013},
+  publisher={Newnes}
+}
