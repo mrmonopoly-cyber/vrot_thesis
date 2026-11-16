@@ -3,8 +3,8 @@
 The distributed software architecture, comprising the execution core, virtual peripherals, and 
 the Virtual Bus (VBus), serves as the foundational scaffolding of the Compiled-SIL framework. 
 By translating the physical properties of a heterogeneous embedded system into aligned 
-operating system constructs, this design successfully satisfies the 
-architecture defined in Chapter \ref{ch:overview}.
+operating system constructs, this design successfully satisfies the architectural objectives 
+defined in Chapter \ref{ch:overview}.
 
 \paragraph*{1. The Universal Execution Core}
 The primary objective of the execution core was to establish an agnostic bridge that 
@@ -15,11 +15,10 @@ combining a customized compilation methodology with a highly abstracted runtime 
 During compilation, the toolchain neutralizes target-specific Instruction Set Architectures 
 (ISAs), inline assembly, and hardware compiler extensions, translating the firmware into a 
 host-compatible execution binary (acting as the intermediate representation). At runtime, the 
-framework preserves the logical of the original source code by utilizing 
-inline hooks and a Virtual Interrupt Controller (VIC). These 
-mechanisms decouple the application logic from the silicon, showing that 
-complex bare-metal firmware can be compiled and executed within a host process 
-without altering the original source code.
+framework preserves the logical integrity of the original source code by utilizing 
+inline hooks and a Virtual Interrupt Controller (VIC). These mechanisms decouple the 
+application logic from the silicon, demonstrating that complex bare-metal firmware can 
+be compiled and executed within a host process without altering the original source code.
 
 \paragraph*{2. The Virtual Hardware Abstraction}
 The second objective required defining abstract components and establishing a mechanism for 
@@ -28,13 +27,12 @@ architecture.
 
 The \textit{blueprint} serves as the stateless abstract definition of a component,
 while the \textit{deployment} acts as the active, modular sandbox, instantiated as a separate OS 
-process. The objective of dynamic attachment is fulfilled 
-during the peripheral's \texttt{init} phase. By employing pointer redirection to map the 
-peripheral's internal pointers directly into the execution core's linear memory sandbox, the 
-framework models Direct Memory Access. Furthermore, the multi-stage 
-redirection of hooked routines to custom proxy functions establishes the required data 
-flow, allowing the core to dynamically route intercepted hardware calls directly to the 
-specific software handlers of the active peripheral deployment.
+process. The objective of dynamic attachment is fulfilled during the peripheral's \texttt{init} 
+phase. By employing pointer redirection to map the peripheral's internal pointers directly 
+into the execution core's linear memory sandbox, the framework models Direct Memory Access (DMA). 
+Furthermore, the multi-stage redirection of hooked routines to custom proxy functions establishes 
+the required data flow, allowing the core to dynamically route intercepted hardware calls 
+directly to the specific software handlers of the active peripheral deployment.
 
 \paragraph*{3. Network Topology and Observability}
 The final objective demanded a mechanism to model physical network topologies 
@@ -51,13 +49,13 @@ to any specific host network infrastructure.
 This architecture satisfies the requirement for simulation state 
 introspection during bounded execution windows. Because the execution core and all its 
 associated virtual peripherals are encapsulated within a single OS process group, the 
-simulator has absolute temporal control. By issuing standard OS signals 
-to the process group, the simulator can pause the entire virtual board.
+orchestrator has absolute temporal control. By issuing standard OS signals 
+to the process group, the orchestrator can instantly pause the entire virtual board.
 Because the system state resides entirely in host-level virtual memory and decoupled 
 VBus channels, introspection APIs can directly probe the paused 
-simulation state, showing the feasibility of observability.
+simulation state, proving the feasibility of deep observability.
 
 \vspace{1em}
 Ultimately, by fulfilling these three architectural objectives, this framework provides the 
-structural foundation required to reduce distributed, heterogeneous embedded software to a 
-hardware-independent virtual environment.
+structural foundation required to reduce distributed embedded software to a 
+hardware-independent, software-defined distributed system.
