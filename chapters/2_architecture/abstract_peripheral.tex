@@ -103,7 +103,7 @@ the framework naturally resolves the fundamental hardware challenges:
         the simulator's interface defines trigger handlers (callbacks).
         When the execution core invokes a hooked hardware routine (e.g., commanding a peripheral
         to transmit data), the assembly trampoline redirects the execution flow to a custom
-        proxy function within the core. This intermediary function subsequently invokes the targeted
+        proxy function. This intermediary function subsequently invokes the targeted
         deployment handler via the interface. This multi-stage redirection establishes
         a direct, synchronous conduit, allowing the unmodified firmware to seamlessly actuate
         the independent peripheral process.
