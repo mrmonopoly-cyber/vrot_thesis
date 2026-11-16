@@ -19,8 +19,8 @@ the design of a virtual peripheral must overcome six architectural challenges:
         write directly to the microcontroller's RAM. The virtual peripheral must possess 
         a secure, abstracted mechanism to interact with the execution core's linear memory space.
     \item \textbf{Lifecycle Synchronization:} A physical peripheral's execution state is 
-        tightly coupled to the main processor. If the execution core enters a deep sleep 
-        state, halts during debugging, or is suspended, the peripheral's 
+        tightly coupled to the main processor. If the execution core 
+        halts during debugging, or is suspended, the peripheral's 
         internal clocks and operations must halt to maintain system state.
     \item \textbf{Asynchronous Signaling and Interrupt Generation:} Peripherals are the 
         primary source of external events. When a task completes or an error occurs, the 
@@ -43,7 +43,7 @@ the design of a virtual peripheral must overcome six architectural challenges:
 \paragraph*{The Blueprint-Deployment Architecture}
 To address these requirements, the framework models virtual peripherals 
 using a plugin-based blueprint-deployment architecture. Rather than hardcoding hardware 
-behavior into the simulation core, each peripheral is encapsulated within an independent 
+behavior into the simulation, each peripheral is encapsulated within an independent 
 software plugin. 
 
 Within this model, a peripheral is divided into two distinct logical concepts: the 
@@ -57,7 +57,7 @@ processes associated with a specific virtual board are assigned to the exact sam
 process group as the board's execution core.
 
 When a virtual board is constructed, the simulator provisions each deployment by injecting 
-an abstraction layer into its process. This abstraction acts as the communication conduit 
+an interface into its process. This abstraction acts as the communication conduit 
 between the isolated peripheral process and the execution core. The lifecycle of a deployment 
 is bipartite, consisting of an \texttt{init} phase and a \texttt{loop} phase. 
 During the \texttt{init} phase, the deployment configures its memory bounds and receives 
@@ -86,7 +86,7 @@ the framework naturally resolves the fundamental hardware challenges:
     \item \textbf{Shared Memory Access via Pointer Redirection:} To resolve Direct Memory 
         Access (DMA) across process boundaries without violating memory isolation, the framework 
         employs pointer redirection during the \texttt{init} phase. The peripheral plugin 
-        exposes a list of internal data pointers. Through the simulator's abstraction layer, 
+        exposes a list of internal data pointers. Through the simulator's interface, 
         these pointers are dynamically redirected to map exactly to specific boundaries within 
         the execution core's contiguous linear memory space (often facilitated via shared 
         memory segments). This grants the virtual peripheral secure, zero-copy read/write 
@@ -94,17 +94,17 @@ the framework naturally resolves the fundamental hardware challenges:
     
     \item \textbf{Asynchronous Signaling:} When the peripheral's \texttt{loop} logic dictates 
         that a hardware event has occurred (e.g., a buffer is full), it utilizes the provided 
-        simulator abstraction to generate an interrupt request. The abstraction layer 
+        simulator abstraction to generate an interrupt request. The interface
         routes this signal across the process boundary to the Virtual Interrupt Controller (VIC) 
         of the execution core, triggering the asynchronous preemption and ISR injection 
         discussed in Section \ref{subsec:execution_core}.
         
     \item \textbf{Software-to-Hardware Actuation:} To replace the inert Memory-Mapped I/O,
-        the simulator's abstraction layer defines trigger handlers (callbacks).
+        the simulator's interface defines trigger handlers (callbacks).
         When the execution core invokes a hooked hardware routine (e.g., commanding a peripheral
         to transmit data), the assembly trampoline redirects the execution flow to a custom
         proxy function within the core. This intermediary function subsequently invokes the targeted
-        deployment handler via the abstraction layer. This multi-stage redirection establishes
+        deployment handler via the interface. This multi-stage redirection establishes
         a direct, synchronous conduit, allowing the unmodified firmware to seamlessly actuate
         the independent peripheral process.
 \end{itemize}

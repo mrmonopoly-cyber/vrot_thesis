@@ -134,7 +134,7 @@ of the running simulated program.
 
 This interception is achieved through dynamic binary hooking. When the virtual node is 
 instantiated, the simulation runtime dynamically overwrites the prologue of the problematic 
-functions with an assembly trampoline—an unconditional jump instruction injected directly into
+functions with an assembly trampoline, an unconditional jump instruction injected directly into
 the function's body \cite{luk2005pin}. 
 
 Consequently, when the firmware's application logic invokes a hardware-dependent 
@@ -151,7 +151,7 @@ firmware source files remain unaltered, bridging the gap between
 the embedded logic and the simulation.
 
 \paragraph*{Asynchronous Control Flow and Absent Hardware Interrupts}
-However, dynamic HAL interception is a synchronous mechanism; it relies 
+However, dynamic function interception is a synchronous mechanism; it relies 
 on the firmware actively invoking a hardware routine. While this technique successfully 
 restores software-initiated hardware interactions, it exposes a final architectural void 
 within the execution core: the loss of asynchronous control flow. In a physical embedded 
