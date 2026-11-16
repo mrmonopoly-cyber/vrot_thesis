@@ -1,8 +1,7 @@
 \section{Purpose of the reduction}
 
 The primary motivation for reducing the physical embedded system to a 
-software environment is to bypass emulation entirely, enabling highly scalable, 
-resource-efficient behavioral testing.
+software environment is to bypass emulation entirely.
 
 As established in Chapter \ref{ch:overview}, achieving cycle-accurate time precision and 
 microarchitectural fault detection falls outside the focus of this thesis. The proposed 
@@ -21,7 +20,7 @@ Abstracting the hardware layer provides three structural advantages:
         rather than rewiring physical buses \cite{mckeown2008openflow, kreutz2015software}.
 \end{itemize}
 
-The software environment is modeled as a distributed system.
+From now on, the software environment is modeled as a distributed system.
 Foundational theory defines a distributed system as a collection of 
 autonomous computing elements, nodes, that maintain independent execution contexts and coordinate 
 via message passing, lacking a shared global memory or global clock 
@@ -29,7 +28,7 @@ via message passing, lacking a shared global memory or global clock
 embedded system is inherently governed by this exact distributed computing paradigm 
 \cite{broy2006challenges}.
 
-The abstraction is structurally viable because the physical properties of the embedded 
+The reduction is viable because the physical properties of the embedded 
 network map directly onto foundational operating system constructs, preserving system logic 
 while shedding the silicon substrate:
 
@@ -41,7 +40,7 @@ while shedding the silicon substrate:
         \cite{saltzer1975protection, denning1970virtual}.
 
     \item \textbf{Hardware Co-processing:} In an embedded board, silicon peripherals 
-        (e.g., UART or CAN controllers) operate concurrently with the main CPU, exchanging 
+        (e.g., UART or CAN controllers) operate in parallel with the main CPU, exchanging 
         data via memory-mapped registers \cite{ernst1998codesign}. In the software simulation, 
         this peripherals maps to auxiliary background processes or daemon routines. 
         The main application offloads peripheral I/O to these routines via 
