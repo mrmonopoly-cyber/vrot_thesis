@@ -1,9 +1,9 @@
 \subsection{Execution Core}\label{subsec:execution_core}
 
-The realization of the execution core requires executing unmodified bare-metal firmware 
-within an isolated host process. However, directly transferring application logic from 
-a physical microcontroller to a host operating system introduces two fundamental 
-architectural conflicts:
+The realization of the execution core requires recompiling the unmodified bare-metal 
+source code to execute natively within an isolated host process. However, directly 
+porting this hardware-dependent codebase to a standard host operating system introduces 
+two fundamental architectural conflicts:
 
 \begin{itemize}
     \item \textbf{Toolchain and symbol incompatibility:} Bare-metal source code is 
