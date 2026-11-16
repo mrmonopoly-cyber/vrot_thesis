@@ -1,1 +1,41 @@
-\subsection{Virtual Peripheral}
+\subsection{Virtual peripheral}\label{subsec:virtual_peripheral}
+
+Having successfully isolated the application logic within the execution core and established 
+a mechanism to intercept hardware-dependent HAL calls, the simulation framework must now 
+provide the functional equivalents of the missing silicon co-processors. In a physical 
+microcontroller, hardware peripherals (such as timers, UARTs, and CAN controllers) are not 
+passive software libraries; they are complex, autonomous hardware state machines. 
+
+To accurately replicate this hardware behavior within a distributed software environment, 
+the design of a virtual peripheral must overcome six architectural challenges:
+
+\begin{itemize}
+    \item \textbf{Hardware Concurrency and Internal Clocks:} Physical peripherals often 
+        operate on dedicated clock domains, functioning in true parallel with the main CPU. 
+        A virtual peripheral must replicate this concurrent, asynchronous execution (e.g., 
+        a timer counting down or a UART shifting bits over a bus).
+    \item \textbf{Shared Memory Access:} Complex peripherals, such as Direct Memory 
+        Access (DMA) controllers, CAN mailboxes, or Ethernet MACs, routinely read from and 
+        write directly to the microcontroller's RAM. The virtual peripheral must possess 
+        a secure, abstracted mechanism to interact with the execution core's linear memory space.
+    \item \textbf{Lifecycle Synchronization:} A physical peripheral's execution state is 
+        tightly coupled to the main processor. If the execution core enters a deep sleep 
+        state, halts during debugging, or is suspended by the simulation, the peripheral's 
+        internal clocks and operations must halt synchronously to maintain system state.
+    \item \textbf{Asynchronous Signaling and Interrupt Generation:} Peripherals are the 
+        primary source of external events. When a task completes or an error occurs, the 
+        virtual peripheral must be capable of generating hardware-equivalent signals and 
+        injecting them into the execution core's Virtual Interrupt Controller (VIC) to 
+        trigger the appropriate firmware Interrupt Service Routine (ISR).
+    \item \textbf{Multiplicity and Instantiation:} Embedded architectures frequently 
+        feature multiple distinct instances of the same hardware block (e.g., multiple 
+        I2C buses or GPIO ports). The virtual peripheral architecture must support modular, 
+        isolated instantiation, ensuring that internal states do not collide when multiple 
+        identical peripherals are attached to the same virtual node.
+    \item \textbf{Software-to-Hardware Actuation:} In the original bare-metal paradigm, 
+        the firmware triggered peripheral actions (e.g., initiating a buffer transmission) 
+        by writing to control registers. Because these routines are now intercepted 
+        by assembly trampolines, the virtual peripheral must expose a standardized software 
+        interface to receive these synchronous execution triggers directly from the 
+        execution core.
+\end{itemize}
