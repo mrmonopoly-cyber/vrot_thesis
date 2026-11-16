@@ -1,7 +1,7 @@
 \subsection{Virtual peripheral}\label{subsec:virtual_peripheral}
 
 Having successfully isolated the application logic within the execution core and established 
-a mechanism to intercept hardware-dependent HAL calls, the simulation framework must now 
+a mechanism to intercept hardware-dependent calls, the simulation framework must now 
 provide the functional equivalents of the missing silicon co-processors. In a physical 
 microcontroller, hardware peripherals (such as timers, UARTs, and CAN controllers) are not 
 passive software libraries; they are complex, autonomous hardware state machines. 
@@ -35,7 +35,76 @@ the design of a virtual peripheral must overcome six architectural challenges:
     \item \textbf{Software-to-Hardware Actuation:} In the original bare-metal paradigm, 
         the firmware triggered peripheral actions (e.g., initiating a buffer transmission) 
         by writing to control registers. Because these routines are now intercepted 
-        by assembly trampolines, the virtual peripheral must expose a standardized software 
+        by assembly trampolines, the virtual peripheral must expose a software 
         interface to receive these synchronous execution triggers directly from the 
         execution core.
+\end{itemize}
+
+\paragraph*{The Blueprint-Deployment Architecture:}
+To address these requirements, the framework models virtual peripherals 
+using a plugin-based blueprint-deployment architecture. Rather than hardcoding hardware 
+behavior into the simulation core, each peripheral is encapsulated within an independent 
+software plugin. 
+
+Within this model, a peripheral is divided into two distinct logical concepts: the 
+\textit{blueprint} and the \textit{deployment}. The blueprint is a stateless 
+definition; it encapsulates the peripheral's software logic, hardware characteristics, 
+and resource requirements. Conversely, a deployment is a stateful runtime instance 
+instantiated from a blueprint. Architecturally, to enforce isolation and enable true 
+parallelism, each deployment is spawned as a separate operating system process. However, 
+to maintain logical cohesion and simplify lifecycle management, all peripheral deployment 
+processes associated with a specific virtual board are assigned to the exact same OS 
+process group as the board's execution core.
+
+When a virtual board is constructed, the simulator provisions each deployment by injecting 
+an abstraction layer. This abstraction acts as the communication conduit 
+between the isolated peripheral process and the execution core. The lifecycle of a deployment 
+is bipartite, consisting of an \texttt{init} phase and a \texttt{loop} phase. 
+During the \texttt{init} phase, the deployment configures its memory bounds and receives 
+the simulator's abstraction interface. Subsequently, the \texttt{loop} phase encapsulates 
+the actual continuous operational logic of the hardware block.
+
+By structuring virtual peripherals through this encapsulated, multi-process architecture, 
+the framework naturally resolves the fundamental hardware challenges:
+
+\begin{itemize}
+    \item \textbf{Multiplicity and Instantiation:} Because blueprints are stateless templates 
+        and deployments are stateful processes, the framework can spawn an arbitrary number 
+        of independent deployments from a single blueprint. This guarantees that multiple 
+        identical peripherals (e.g., several distinct UART channels) can operate concurrently 
+        on the same virtual board without internal state collisions.
+    
+    \item \textbf{Hardware Concurrency and Lifecycle Synchronization:} Because each deployment 
+        executes as a separate OS process, the peripheral's \texttt{loop} logic runs in 
+        parallel with the execution core, accurately replicating hardware-level concurrency. 
+        Furthermore, organizing the execution core and all its peripheral deployments under a 
+        single process group allows the simulator to synchronize 
+        their lifecycles. By issuing inter-process signals to the process group, the 
+        simulator can suspend or resume both the CPU and all peripherals, ensuring 
+        state preservation during debugging.
+    
+    \item \textbf{Shared Memory Access via Pointer Redirection:} To resolve Direct Memory 
+        Access (DMA) across process boundaries without violating memory isolation, the framework 
+        employs pointer redirection during the \texttt{init} phase. The peripheral plugin 
+        exposes a list of internal data pointers. Through the simulator's abstraction layer, 
+        these pointers are dynamically redirected to map exactly to specific boundaries within 
+        the execution core's contiguous linear memory space (often facilitated via shared 
+        memory segments). This grants the virtual peripheral secure, zero-copy read/write 
+        access to the firmware's data buffers.
+    
+    \item \textbf{Asynchronous Signaling:} When the peripheral's \texttt{loop} logic dictates 
+        that a hardware event has occurred (e.g., a buffer is full), it utilizes the provided 
+        simulator abstraction to generate an interrupt request. The abstraction layer 
+        routes this signal across the process boundary to the Virtual Interrupt Controller (VIC) 
+        of the execution core, triggering the asynchronous preemption and ISR injection 
+        discussed in Section \ref{subsec:execution_core}.
+        
+    \item \textbf{Software-to-Hardware Actuation:} To replace the inert Memory-Mapped I/O,
+        the simulator's abstraction layer defines trigger handlers (callbacks).
+        When the execution core invokes a hooked hardware routine (e.g., commanding a peripheral
+        to transmit data), the assembly trampoline redirects the execution flow to a custom
+        proxy function. This intermediary function subsequently invokes the targeted
+        deployment handler via the abstraction layer. This multi-stage redirection establishes
+        a direct, synchronous conduit, allowing the unmodified firmware to seamlessly actuate
+        the independent peripheral process.
 \end{itemize}
