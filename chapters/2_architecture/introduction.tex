@@ -8,27 +8,45 @@ this reduction transforms a physically constrained architecture into a logically
 model, preserving the core cyber-physical behavioral logic while deliberately discarding 
 the underlying hardware implementation details \cite{lee2015embedded}.
 
-Rather than approaching SIL as a hardware emulation challenge, this chapter reduces the multi-node
-embedded problem into one of distributed systems architecture. By shifting the paradigm to a
-software-defined distributed system, the architecture eliminates the need to account for physical
-hardware constraints. Instead, every physical component of the embedded system is abstracted and
-redefined as basic software logic.
+\paragraph*{Terminology and System Mapping}
+To formalize this system reduction, the following terminology establishes the exact mapping 
+between the physical embedded components and their conceptual software equivalents utilized 
+throughout this chapter:
+\begin{itemize}
+    \item \textbf{System Reduction:} The methodological process of stripping away physical hardware 
+        constraints (e.g., silicon, clock cycles, copper wiring) to model the cyber-physical system 
+        through software abstractions.
+    \item \textbf{Virtual Board (or Virtual Node):} The complete software abstraction of a physical 
+        Electronic Control Unit (ECU), encompassing a central processing unit and its associated
+        hardware.
+    \item \textbf{Execution Core:} The software equivalent of the physical CPU. It is an isolated 
+        host process tasked with executing the hardware-independent compiled firmware (the Intermediate 
+        Representation).
+    \item \textbf{Virtual Peripheral:} The software abstraction of a hardware component
+        (e.g., UART, CAN controller). 
+    \item \textbf{Virtual Bus (VBus):} The software-defined network infrastructure replacing physical 
+        networking mediums. 
+    \item \textbf{Orchestrator:} The main simulation engine.
+    \item \textbf{Simulation Environment:} The software sandbox on the host machine that 
+        encapsulates the orchestrator, the virtual boards, and the virtual network, providing the 
+        complete runtime context for the system-level testing.
+\end{itemize}
 
 To present this conceptual architecture, the chapter is structured into three primary sections:
 \begin{enumerate}
     \item \textbf{Purpose of the reduction:}
         The first section explains the reasoning behind transitioning from a physical 
-        embedded system to a distributed software environment, establishing why 
+        embedded system to a software-defined distributed system, establishing why 
         this shift simplifies system-level testing.
 
-    \item \textbf{Reduction of an embedded system to distributed software environment:}
+    \item \textbf{System Reduction of an embedded system to a software-defined distributed system:}
         The second section details the translation of the physical multi-node system into a
-        distributed software environment. It redefines the core 
+        software-defined distributed system. It redefines the core 
         of the system, establishing how the embedded board, its execution logic,
-        hardware peripherals (UART, GPIO, etc.), and physical buses are converted into decoupled
-        software routines, microservices, and virtual communication channels.
+        hardware peripherals (UART, GPIO, etc.), and physical buses are converted into software
+        equivalents.
 
     \item \textbf{Fulfilling the System Objectives:}
-        The third section evaluates this new distributed representation and
-        shows how it solves the core objectives outlined in Chapter \ref{ch:overview}.
+        The third section shows how this new distributed representation 
+        solves the core objectives outlined in Chapter \ref{ch:overview}.
 \end{enumerate}
