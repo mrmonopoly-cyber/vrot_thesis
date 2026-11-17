@@ -19,6 +19,8 @@ two fundamental architectural conflicts:
         segmentation, triggering immediate segmentation faults \cite{silberschatz2018operating}.
 \end{itemize}
 
+\vspace{1em}
+
 To resolve the toolchain and symbol incompatibility without modifying the original 
 application codebase, the firmware must be processed by a compilation toolchain 
 capable of directly digesting the embedded sources. While this process may leverage 
@@ -85,6 +87,8 @@ toolchain:
         generate the execution binary while safely discarding the hardware-level 
         instructions.
 \end{itemize}
+
+\vspace{1em}
 
 To resolve the conflict between the firmware's reliance on a flat physical address space and the
 host operating system's strict virtual memory protections, the memory model must be abstracted
