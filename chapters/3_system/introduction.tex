@@ -1,0 +1,63 @@
+\label{par:implementation_intro}
+Chapter \ref{ch:conceptual_architecture} established the theoretical architecture for reducing a 
+physically constrained embedded network into a software-defined distributed system. This chapter 
+translates that conceptual model into a functional Proof of Concept (POC). It details the concrete 
+engineering methodologies, technologies, and operating system primitives utilized to realize the 
+execution core, the virtual peripherals, and the virtual bus (VBus).
+
+The implementation of this framework is engineered primarily in the \textbf{Rust} systems 
+programming language and targets an \textbf{amd64 Linux} host environment, hereafter referred to as Linux. 
+By targeting Linux, the framework extensively leverages native POSIX constructs,
+specifically POSIX shared memory, process groups, and 
+inter-process signals, to enforce the isolation, memory sharing, and orchestration mandates 
+defined in the system reduction model.
+
+At a high level, this implementation realizes the modularity of the framework through a strict 
+plugin-based architecture. Every major conceptual component, whether a Virtual Board, a Virtual 
+Peripheral, or a Virtual Bus, is packaged and distributed as a standardized plugin archive.
+Each archive encapsulates a configuration manifest 
+defining the component's infrastructural requirements, alongside a compiled Shared Object 
+containing its active execution logic.
+This standardized plugin topology allows the central orchestrator to dynamically construct and link 
+the distributed simulation environment entirely at runtime.
+
+\paragraph*{Implementation Scope and Toolchain Constraints}
+To implement the universal execution core, the framework utilizes the LLVM compiler infrastructure 
+to process C and C++ bare-metal sources. As defined in Section \ref{subsec:execution_core}, 
+target-specific compiler extensions and missing hardware linker symbols are successfully neutralized 
+during the build phase via header injection and stub generation. 
+
+However, the full neutralization of inline assembly requires developing a custom fork 
+of the LLVM compiler front-end to intercept target-specific instructions.
+The development of a custom compiler front-end falls outside the scope of this thesis.
+Consequently, for the purposes of this POC implementation, 
+problematic inline assembly instructions within the target firmware have been manually commented out. 
+This constraint allows the thesis to demonstrate the runtime architecture, memory 
+models, and distributed orchestration mechanics without being blocked by complex compiler engineering.
+
+To present the realization of this Compiled-SIL Proof of Concept, this chapter is structured into 
+five primary sections:
+
+\begin{enumerate}
+    \item \textbf{Framework Architecture:} 
+        Outlines the software architecture, detailing the orchestrator and the plugin system 
+        utilized to package and distribute the simulation components.
+
+    \item \textbf{Virtual Board:} 
+        Details the implementation of the execution core, focusing on the utilization of
+        WebAssembly (Wasm), the WebAssembly Micro Runtime (WAMR) with Ahead-of-Time (AOT)
+        compilation, dynamic x86\_64 hooking, and the custom Virtual Interrupt Controller (VIC).
+
+    \item \textbf{Virtual Peripheral:} 
+        Explains the realization of the hardware co-processors, 
+        showing how the blueprint-deployment model achieves concurrent peripheral execution.
+
+    \item \textbf{Virtual Bus (VBus):} 
+        Describes the implementation of the virtual network topology, 
+        explaining how peripheral deployments and the VBus establish distributed communication.
+
+    \item \textbf{Alignment with the Conceptual Model:} 
+        Evaluates the implemented architecture, demonstrating how 
+        these concrete software choices successfully fulfill the theoretical system 
+        reduction model defined in Chapter \ref{ch:conceptual_architecture}.
+\end{enumerate}
