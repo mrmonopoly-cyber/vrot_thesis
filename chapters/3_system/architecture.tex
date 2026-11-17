@@ -14,12 +14,11 @@ A standard simulation script executes across four distinct initialization phases
 to temporal control:
 
 \begin{enumerate}
-    \item \textbf{Plugin Ingestion:} The orchestrator exposes an \texttt{add\_package} API, 
+    \item \textbf{Plugin Ingestion:} The orchestrator exposes an API, 
         allowing the user to dynamically load the standardized archives representing 
         the boards, peripherals, and virtual buses from the host filesystem.
-    \item \textbf{Topology and DMA Mapping:} Once the components are loaded, the user 
-        programmatically links them. This involves instantiating virtual buses 
-        and attaching them to specific virtual boards. 
+    \item \textbf{Topology and DMA Mapping:} Once the components are loaded, the user links them.
+        This involves instantiating virtual buses and attaching them to specific virtual boards. 
         Crucially, the API exposes memory mapping functions, allowing the user to 
         explicitly bind virtual peripheral data streams directly to specific firmware buffer 
         symbols.
