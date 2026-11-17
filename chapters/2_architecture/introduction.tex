@@ -2,7 +2,8 @@ Chapter \ref{ch:overview} established the necessity for a Compiled-SIL framework
 distributed, heterogeneous embedded systems without relying on physical hardware. Building upon
 that foundation, this chapter defines the conceptual architecture of the proposed solution.
 
-The core objective of this chapter is to reframe the simulation problem through a system reduction. 
+The core objective of this chapter is to reframe the simulation problem through a process of system
+reduction. 
 Rooted in the foundational engineering principle of abstraction \cite{kramer2007abstraction}, 
 this reduction transforms a physically constrained architecture into a logically equivalent 
 model, preserving the core cyber-physical behavioral logic while deliberately discarding 
@@ -35,18 +36,18 @@ throughout this chapter:
 To present this conceptual architecture, the chapter is structured into three primary sections:
 \begin{enumerate}
     \item \textbf{Purpose of the reduction:}
-        The first section explains the reasoning behind transitioning from a physical 
+        Explains the reasoning behind transitioning from a physical 
         embedded system to a software-defined distributed system, establishing why 
         this shift simplifies system-level testing.
 
     \item \textbf{System Reduction of an embedded system to a software-defined distributed system:}
-        The second section details the translation of the physical multi-node system into a
+        Details the translation of the physical multi-node system into a
         software-defined distributed system. It redefines the core 
         of the system, establishing how the embedded board, its execution logic,
         hardware peripherals (UART, GPIO, etc.), and physical buses are converted into software
         equivalents.
 
     \item \textbf{Fulfilling the System Objectives:}
-        The third section shows how this new distributed representation 
-        solves the core objectives outlined in Chapter \ref{ch:overview}.
+        Shows how this new distributed representation 
+        addresses the core objectives outlined in Chapter \ref{ch:overview}.
 \end{enumerate}

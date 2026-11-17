@@ -1,10 +1,11 @@
 \subsection{Virtual Peripheral}\label{subsec:virtual_peripheral}
 
-Having successfully isolated the application logic within the execution core and established 
-a mechanism to intercept hardware-dependent calls, the simulation framework must now 
-provide the functional equivalents of the missing silicon co-processors. In a physical 
-microcontroller, hardware peripherals (such as timers, UARTs, and CAN controllers) are not 
-passive software libraries; they are complex, autonomous hardware state machines. 
+A physical microcontroller is not only a central processing unit; it is a System-on-Chip (SoC) 
+bundled with integrated hardware co-processors (such as timers, UARTs, and CAN controllers). 
+Having isolated the application logic within the execution core, the simulation 
+framework must now provide the functional equivalents of these missing silicon components. 
+Unlike passive software libraries, physical peripherals are complex, autonomous hardware 
+state machines.
 
 To accurately replicate this hardware behavior within a software-defined distributed system, 
 the design of a virtual peripheral must overcome six architectural challenges:
@@ -40,7 +41,6 @@ the design of a virtual peripheral must overcome six architectural challenges:
         execution core.
 \end{itemize}
 
-\paragraph*{The Blueprint-Deployment Architecture}
 To address these requirements, the framework models virtual peripherals 
 using a plugin-based blueprint-deployment architecture. Rather than hardcoding hardware 
 behavior into the simulation, each peripheral is encapsulated within an independent 
@@ -108,3 +108,11 @@ the framework naturally resolves the fundamental hardware challenges:
         a direct, synchronous conduit, allowing the unmodified firmware to seamlessly actuate
         the independent peripheral process.
 \end{itemize}
+
+Ultimately, this multi-process architecture renders a single virtual board operational. 
+By encapsulating the execution core and its associated virtual peripherals within a 
+self-contained, sandbox, the framework models a standalone 
+System-on-Chip. Yet, because heterogeneous embedded systems are fundamentally multi-node 
+networks, a simulation consisting solely of isolated boards remains incomplete. To achieve 
+full system-level interaction, the architecture must establish a mechanism for these 
+independent sandboxes to exchange data externally.

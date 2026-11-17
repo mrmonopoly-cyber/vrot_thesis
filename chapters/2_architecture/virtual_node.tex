@@ -19,7 +19,6 @@ two fundamental architectural conflicts:
         segmentation, triggering immediate segmentation faults \cite{silberschatz2018operating}.
 \end{itemize}
 
-\paragraph*{Toolchain and Symbol Incompatibility}
 To resolve the toolchain and symbol incompatibility without modifying the original 
 application codebase, the firmware must be processed by a compilation toolchain 
 capable of directly digesting the embedded sources. While this process may leverage 
@@ -83,11 +82,10 @@ toolchain:
         or lowering phase, the toolchain can be instructed to intercept any inline assembly nodes
         and automatically replace their contents with target-agnostic placeholders, such as a
         benign no-operation (\texttt{nop}) instruction. This ensures the host backend can
-        successfully generate the execution binary while safely discarding the hardware-level 
+        generate the execution binary while safely discarding the hardware-level 
         instructions.
 \end{itemize}
 
-\paragraph*{Direct Memory Access}
 To resolve the conflict between the firmware's reliance on a flat physical address space and the
 host operating system's strict virtual memory protections, the memory model must be abstracted
 during the compilation phase. Because the original source code cannot be modified to use
@@ -106,7 +104,7 @@ ensures spatial memory safety and complies with host kernel boundaries, eliminat
 need for costly active memory interception or address translation during execution.
 
 \paragraph*{Inert Memory-Mapped I/O and Semantic Divergence}
-Although the aforementioned compilation and memory abstraction techniques successfully yield 
+Although the aforementioned compilation and memory abstraction techniques yield 
 a host-executable binary that respects virtual memory boundaries, they expose a 
 logical problem. In a physical embedded architecture, the HAL governs the system by reading and
 writing to Memory-Mapped I/O (MMIO) registers.
@@ -114,7 +112,7 @@ These registers are inherently dynamic; they are continuously and concurrently
 driven by autonomous silicon peripherals that update status flags, hardware counters, and 
 data buffers in the background \cite{lee2015embedded}.
 
-Within the execution core, the linear memory space successfully allocates addresses 
+Within the execution core, the linear memory space allocates addresses 
 for these registers, but the underlying silicon co-processors are absent. Consequently, the 
 hardware registers are reduced to completely inert memory locations. When the firmware writes 
 to a control register, no physical peripheral is actuated. More critically, when a function polls 
@@ -122,7 +120,7 @@ a status register (e.g., actively blocking in a \texttt{while} loop to wait for 
 expiration flag or a transmission-complete bit), the expected hardware-driven state change 
 never occurs. Because these specific memory addresses are no longer concurrently updated by 
 physical hardware, the firmware's control flow inevitably stalls or branches incorrectly. 
-Thus, while the application successfully executes within the host process, its logical 
+Thus, while the application executes within the host process, its logical 
 progression no longer reflects the true semantics of the original source code.
 
 \paragraph*{Semantic Restoration via Dynamic Function Interception}
@@ -152,7 +150,7 @@ the embedded logic and the simulation.
 
 \paragraph*{Asynchronous Control Flow and Absent Hardware Interrupts}
 However, dynamic function interception is a synchronous mechanism; it relies 
-on the firmware actively invoking a hardware routine. While this technique successfully 
+on the firmware actively invoking a hardware routine. While this technique 
 restores software-initiated hardware interactions, it exposes a final architectural void 
 within the execution core: the loss of asynchronous control flow. In a physical embedded 
 architecture, system reactivity is governed by hardware interrupts \cite{marwedel2021embedded}.
@@ -205,7 +203,12 @@ managing:
     remain atomically protected from virtual preemption \cite{yiu2013definitive}.
 \end{itemize}
 
-By embedding this Virtual Interrupt Controller within the execution core, the framework fully
+By embedding this Virtual Interrupt Controller within the execution core, the framework 
 restores the event-driven architecture of the embedded system. The unmodified firmware can now 
-react to asynchronous stimuli from the distributed simulation with the same control flow it would
-exhibit on physical silicon.
+react to asynchronous stimuli from the distributed simulation with the same control flow it would 
+exhibit on physical silicon. 
+
+However, while the execution core is now fully capable of processing hardware events and 
+routing intercepted commands, it cannot generate these events itself. To achieve true 
+system-level interactivity, the architecture must next address the missing source of these 
+hardware interactions: the integrated silicon co-processors.

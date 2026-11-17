@@ -1,4 +1,4 @@
-\section{Perimeter of this work}
+\section{Perimeter Of This Work}
 
 While the proposed Compiled-SIL architecture aims to resolve critical bottlenecks in system-level 
 integration, it is essential to establish clear boundaries for this research. This thesis focuses on 
@@ -19,12 +19,13 @@ excluded, as translating a 64-bit address space into the isolated memory sandbox
 representation introduces significant complexities regarding pointer truncation, data serialization, 
 and memory mapping that fall outside the scope of this baseline architecture.
 
-\paragraph*{3. Direct Function Execution vs. Preemptive Scheduling}
-Because the primary objective of this thesis is to establish the functional architecture 
-and deliberately defers advanced temporal modeling, the framework does not simulate 
-hardware-level context switching or preemptive task scheduling. Consequently, rather 
-than running a full Real-Time Operating System (RTOS) driven by cycle-accurate timer 
-interrupts, the architecture relies on the direct execution of single functions and 
+\paragraph*{3. Direct Function Execution vs. built-in Scheduling}
+The primary objective of this thesis is to establish the functional architecture and deliberately
+defers advanced temporal modeling.
+Therefore the framework does not simulate hardware-level context switching or preemptive task
+scheduling.
+Consequently, rather than running a full Real-Time Operating System (RTOS) driven by cycle-accurate 
+timer interrupts, the architecture relies on the direct execution of single functions and 
 application logic. The scope of validation is strictly bounded to bare-metal state machines, 
 asynchronous event loops, and event-driven callbacks. This approach deliberately isolates 
 and verifies the core algorithmic behavior of the firmware without requiring the complex 

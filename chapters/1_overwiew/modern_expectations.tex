@@ -59,7 +59,7 @@ In modern industrial workflows, MIL relies on highly specialized modeling enviro
         ambiguities at the model level before any code generation occurs \cite{caspi2003guidelines}.
 \end{itemize}
 
-\textbf{The Distributed Limitation}: While MIL is exceptional for mathematically proving the
+\textbf{Challenge}: While MIL is exceptional for mathematically proving the
 control theory of a single system, it inherently demands homogeneity \cite{broy2006challenges}.
 Simulating a distributed network at the MIL level requires every constituent board to be modeled
 in the same environment (e.g., Simulink). It cannot naturally co-simulate a mathematical node
@@ -116,7 +116,7 @@ technologies and architectural paradigms, which generally fall into three catego
         \cite{black2009systemc}.
 \end{itemize}
 
-\textbf{The Distributed Limitation}: Because SiL requires hardware abstraction via mocking or
+\textbf{Challenge}: Because SiL requires hardware abstraction via mocking or
 strict middleware, forcing an entire heterogeneous network into a single SiL environment is
 practically and economically unfeasible \cite{broy2006challenges}. It requires completely
 refactoring boards into unified architectures (like AUTOSAR or SystemC) simply to allow
@@ -149,7 +149,7 @@ To achieve this co-simulation, the industry utilizes specific interfacing techni
         \cite{albershteyn2018processor}.
 \end{itemize}
 
-\textbf{The Distributed Limitation}: Scaling PiL to validate inter-board communication requires
+\textbf{Challenge}: Scaling PiL to validate inter-board communication requires
 connecting multiple physical evaluation boards to host PCs simultaneously via hardware debuggers.
 Attempting to synchronize the simulated data injection across multiple independent physical
 processors introduces severe timing drift and non-determinism, rendering accurate network
@@ -179,7 +179,7 @@ validation nearly impossible \cite{li2009effective}.
             between different emulated nodes.
     \end{itemize}
 
-\textbf{The Distributed Limitation}:
+\textbf{Challenge}:
 Applying full-system emulation to a distributed network reveals two critical scalability bottlenecks:
 
 First, the strict dependency on hardware-accurate machine models severely limits the testing of
@@ -224,7 +224,7 @@ computationally prohibitive \cite{engblom2012simics}.
             set up an emulation environment.
     \end{itemize}
 
-\textbf{The Distributed Limitation}: While HLE reduces the engineering effort required
+\textbf{Challenge}: While HLE reduces the engineering effort required
 to model physical peripherals, frameworks like HALucinator are still fundamentally designed to
 rehost and isolate a single firmware binary \cite{clements2020halucinator}. Because they rely on
 underlying execution engines like QEMU, simulating a network still requires orchestrating multiple
@@ -264,7 +264,7 @@ robust, specialized hardware infrastructures:
         dynamics of the entire distributed system \cite{kramer2015autosar}.
 \end{itemize}
 
-\textbf{The Distributed Limitation}: HIL is the gold standard for the electrical validation of a
+\textbf{Challenge}: HIL is the gold standard for the electrical validation of a
 single node, but scaling it to a distributed networked requires building massive physical
 integration rigs \cite{kramer2015autosar}. Wiring multiple hardware ECUs together forces the
 validation process back into the physical world, which is prohibitively expensive and completely
