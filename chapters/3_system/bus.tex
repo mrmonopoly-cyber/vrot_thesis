@@ -1,0 +1,89 @@
+\subsection{Bus Plugin}\label{subsec:bus_plugin}
+As established in Chapter \ref{ch:conceptual_architecture}, a software-defined distributed 
+system requires a macroscopic topology to replicate the shared networking mediums of 
+physical embedded systems (such as SPI, I2C, CAN, or UART). The Bus plugin serves as the 
+foundational building block of the framework's runtime. It abstracts these physical 
+transport layers into a robust Inter-Process Communication (IPC) backbone, acting as the 
+first stateless blueprint ingested by the orchestrator.
+
+\vspace{1em}
+
+A Bus plugin is ingested via a \texttt{config.cfg} manifest which must contain the following 
+categories:
+
+\begin{itemize}
+    \item \textbf{\texttt{\%PKG\_TYPE}:} This category must declare the value \texttt{Bus}, 
+        instructing the orchestrator's parser to handle the package as a macroscopic 
+        transport layer.
+    \item \textbf{\texttt{\%NAME}:} This assigns the internal type identifier for the bus 
+        protocol (e.g., \texttt{BaseSerial}). This serves as the global identifier that 
+        other subsequent plugins will reference when declaring their network dependencies.
+    \item \textbf{\texttt{\%REQUIRED\_MEM}:} To achieve the strict \textit{Inter-Node Isolation} 
+        defined in Section \ref{subsec:virtual_bus}, the bus logic requires a dedicated, 
+        fixed amount of memory (defined in bytes) to maintain its internal state, such as 
+        data buffers or arbitration queues. The orchestrator reads this value (e.g., \texttt{128}) 
+        to allocate the secure VBus memory layer, ensuring data exchange never corrupts a 
+        connected node's local memory.
+    \item \textbf{\texttt{\%INIT}:} In alignment with the \textit{Lifecycle Independence} 
+        principle defined in section \ref{subsec:virtual_bus}, a bus deployment operates strictly
+        as a structural initializer without a continuous compute loop. This category specifies
+        the name of the initialization function exported by the shared object, which the
+        orchestrator invokes once to provision the underlying OS-level communication primitives
+        (e.g., host-level sockets or shared memory).
+\end{itemize}
+
+Here is an example of a \texttt{config.cfg} for a Virtual Bus plugin:
+\begin{lstlisting}[style=cfgstyle, caption={Virtual Bus configuration manifest (\texttt{.cfg})}, label={lst:vbus_config}]
+# Type of the pkg
+%PKG_TYPE
+Bus
+
+# Type Name of the Bus
+%NAME
+BaseSerial
+
+# Amount of memory the plugin's logic needs in bytes
+%REQUIRED_MEM
+128
+
+# Function to initialize the Bus
+%INIT
+init
+\end{lstlisting}
+
+The accompanying Bus \texttt{lib.so} file is a standard, natively compiled, host shared object 
+(Linux \texttt{amd64} ELF) containing the actual logic of the plugin.
+
+To bridge isolated execution silos without requiring the orchestrator to possess hardcoded 
+knowledge of various custom bus protocols, the Bus shared object relies on an interface 
+polymorphism pattern via a Virtual Method Table (vtable) \cite{gamma1994design}. 
+
+Every Bus \texttt{lib.so} must export a standardized C ABI function capable of returning 
+this vtable to the orchestrator:
+
+\begin{lstlisting}[language=C, style=cfgstyle, caption={C ABI Pseudocode for the Bus VTable interface}]
+// Standardized export function to retrieve the bus interface
+struct BusVtable vrot_get_vtable(void* self);
+
+// The Virtual Method Table defining the interface contract
+struct BusVtable {
+    int32_t (*read_f)(void* self, uint8_t* data_buffer, size_t data_buffer_size);
+    int32_t (*write_f)(void* self, const uint8_t* data_buffer, size_t data_buffer_size);
+};
+\end{lstlisting}
+
+This mechanism directly implements the
+\textit{Dynamic Interface Provisioning}, defined in \ref{par:distributed_ipc_via dynamic_interface provisioning}.
+By exposing the \texttt{vrot\_get\_vtable} symbol, the plugin provides the orchestrator with
+valid function pointers to its internal \texttt{read} and \texttt{write} routines.
+The orchestrator extracts this interface, acting as a standardized "virtual cable", and injects it
+directly into the memory space of dependent peripherals. This dynamic dispatch ensures that any
+attached components, can seamlessly transmit byte arrays across the overarching network topology
+using a unified, contract-driven software interface.
+
+With the macroscopic transport layer established by the Bus plugin, the framework 
+requires active hardware endpoints capable of utilizing these virtual cables. This 
+intermediary role is fulfilled by the Peripheral plugin. By consuming the injected 
+bus interface, the peripheral acts as the definitive bridge between the external 
+network topology and the internal execution core, translating raw data payloads 
+into simulated hardware registers and asynchronous interrupts.

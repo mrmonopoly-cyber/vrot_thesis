@@ -1,0 +1,188 @@
+\subsection{Board Plugin}\label{subsec:board_plugin}
+The Board plugin serves as the central hub of the simulated node. It encapsulates 
+the execution core and defines the overarching hardware topology required by the target 
+firmware \cite{szyperski2002component}. 
+
+\paragraph*{Board Configuration Manifest}
+When the orchestrator ingests a Virtual Board plugin, the parser extracts several critical 
+hardware parameters from the \texttt{config.cfg} manifest to prepare the simulation environment. 
+A complete board manifest defines the following infrastructural categories:
+
+\begin{itemize}
+    \item \textbf{\texttt{\%PKG\_TYPE}:} As established, this mandatory category must 
+        strictly contain the value \texttt{Board}, directing the orchestrator to parse 
+        the remainder of the file according to board-specific topological rules.
+    \item \textbf{\texttt{\%NAME} and \texttt{\%MAIN\_ENTRY}:} These categories assign a 
+        unique identifier to the board (e.g., \texttt{Power}) and explicitly declare the 
+        entry point function of the compiled firmware (e.g., \texttt{main}). This allows the 
+        orchestrator to locate and invoke the correct starting symbol within the shared object.
+    \item \textbf{\texttt{\%IRQS}:} To instantiate the Virtual Interrupt Controller (VIC) 
+        described in Section \ref{subsec:execution_core}, the orchestrator must know the 
+        exact number of interrupt lines supported by the target microcontroller. This category 
+        declares that integer limit (e.g., \texttt{5}), allowing the runtime to allocate the 
+        appropriate pending queues and prioritization masks.
+    \item \textbf{\texttt{\%PERIPHERAL}:} This category defines the board's hardware 
+        co-processors. It acts as a dependency list, mapping local internal names 
+        (e.g., \texttt{Clock}) to specific Peripheral plugin types (e.g., \texttt{RTC\_Timer}). 
+        The orchestrator uses this list to verify that all required peripheral blueprints 
+        have been loaded into memory.
+    \item \textbf{\texttt{\%IRQ\_LINK}:} This category governs the asynchronous hardware 
+        wiring. It defines how the interrupt output lines of the instantiated peripherals route 
+        to the input lines of the board's VIC. By parsing mappings such as 
+        \texttt{Serial = 0:0} (routing interrupt line 0 of the Serial peripheral to input line 
+        0 of the board), the orchestrator dynamically constructs the event-driven signal 
+        pathways before the process is spawned.
+\end{itemize}
+
+Here an example of \texttt{config.cfg} for a Board plugin:
+\begin{lstlisting}[style=cfgstyle, caption={Standard Virtual Board configuration manifest (\texttt{.cfg})}, label={lst:board_config}]
+#type of the pkg
+%PKG_TYPE
+Board
+
+# Name of the board
+%NAME
+Power
+
+#Main entry function of board
+%MAIN_ENTRY
+main
+
+# Number of Interrupts line of the board
+%IRQS
+5
+
+# [local Name] = [Peripheral type name, type has to exist in the simulator memory]
+%PERIPHERAL
+Clock = RTC_Timer
+Serial = UART
+Bus = CAN
+
+# Periphera-Board Link of the interrupts
+# [Peripheral local name] = [interrupt line of Peripheral] : input interrupt line of board]
+%IRQ_LINK
+Serial = 0:0
+Bus = 1:3
+Clock = 0:4
+\end{lstlisting}
+
+\vspace{1em}
+
+While the configuration manifest dictates the topology and hardware wiring, the accompanying 
+\texttt{lib.so} file encapsulates the active execution logic of the target firmware. To 
+execute this firmware natively within the host operating system, the framework utilizes 
+WebAssembly (Wasm) as its Intermediate Representation (IR). 
+
+The primary architectural motivation for adopting WebAssembly lies in its fundamental memory 
+model. By definition, Wasm enforces a strict Harvard architecture, diverging from the 
+traditional Von Neumann layout utilized by standard host operating systems \cite{haas2017bringing, patterson2013computer}. 
+Consequently, all direct memory accesses performed by the firmware are securely isolated 
+within a dedicated linear memory space, entirely separated from the rest of the executing program.
+
+This inherent isolation elegantly resolves the Direct Memory Access conflict identified 
+in Chapter \ref{ch:conceptual_architecture}. Because Wasm restricts these memory accesses to a 
+contiguous, linear sandbox, the compilation process automatically translates the firmware's raw 
+memory allocations \cite{haas2017bringing}. Rather than relying on hardcoded, absolute physical 
+pointers, every variable and buffer is defined in the compiled binary as a relative offset 
+within this linear memory space. This structural alignment allows the unmodified firmware 
+to execute safe, relative memory operations without violating the virtual memory protections 
+of the host kernel \cite{silberschatz2018operating}.
+
+While WebAssembly elegantly solves the memory isolation constraints, its adoption as an 
+Intermediate Representation introduces a fundamental execution challenge. Because Wasm is a 
+platform-agnostic bytecode, it cannot be executed directly by the host processor; it 
+necessitates a dedicated runtime environment. Furthermore, this bytecode format severely 
+complicates the live patching and dynamic hooking mechanisms established in Chapter 
+\ref{ch:conceptual_architecture}. 
+
+To restore the semantic behavior of the inert hardware-dependent functions, the framework 
+must dynamically redirect the execution flow from the firmware's routines to the custom 
+logic defined within the simulation script. However, traditional inline hooking relies on 
+overwriting native machine instructions. A critical architectural divergence arises here: 
+the compiled firmware operates strictly within the WebAssembly Instruction Set Architecture 
+(ISA), whereas the orchestrator and the injected simulation routines execute within the 
+host's native ISA (amd64). This structural mismatch raises a pivotal 
+challenge: how can the framework establish a direct execution bridge and perform inline 
+hooking between two fundamentally incompatible instruction sets?
+
+To resolve this architectural dichotomy, the framework employs Ahead-of-Time (AOT) 
+compilation \cite{aho2007compilers}. Rather than executing the WebAssembly bytecode 
+through a traditional interpreter or a Just-In-Time (JIT) engine, the intermediate 
+bytecode is translated entirely into the host operating system's native machine code 
+prior to execution. This lowering process compiles the hardware-agnostic Wasm module 
+directly into a host-compatible shared object \cite{gackstatter2021webassembly, fawaz2020sledge}.
+
+By translating the Wasm Intermediate Representation into the native Instruction Set 
+Architecture (ISA) of the host (e.g., x86\_64 or ARM64), AOT compilation systematically 
+solves both operational challenges:
+
+\begin{itemize}
+    \item It eliminates the performance overhead of instruction interpretation, allowing the
+        firmware to execute directly on the host processor 
+        at near-native speeds while remaining strictly constrained by the linear memory sandbox. 
+
+    \item AOT compilation intrinsically aligns the execution domains. 
+        Because the firmware is instantiated as native host instructions, its internal functions 
+        are materialized in memory as standard native machine code rather than abstract bytecode. 
+        Consequently, the orchestrator can seamlessly apply traditional binary interception 
+        techniques, such as overwriting function prologues with native jump instructions 
+        \cite{hunt1999detours}. By ensuring both the firmware and the orchestrator reside within 
+        the exact same ISA domain, the framework establishes a direct execution bridge, allowing 
+        inline hooks to successfully redirect hardware-dependent firmware calls to the custom 
+        logic defined in the simulation environment.
+\end{itemize}
+
+While AOT compilation aligns the instruction sets to mechanically permit inline hooking, the
+orchestrator still must determine the exact memory locations where these hooks should be
+injected. The framework relies on DWARF debugging information \cite{dwarf2017standard} to resolve
+the memory offsets of target hardware functions. By compiling the original firmware into
+WebAssembly with debugging symbols enabled (e.g., via the \texttt{-ggdb} flag), the resulting Wasm
+module retains critical metadata, specifically the \texttt{.debug\_info} section mapping source
+functions to bytecode offsets. 
+
+However, lowering this bytecode into a native binary presents a secondary challenge: standard AOT
+compilers typically strip non-executable debugging metadata to minimize the footprint of the
+generated object. Therefore, the framework strictly requires an AOT compiler capable of explicit
+section preservation, allowing the necessary DWARF metadata to be forcefully copied from the
+intermediate Wasm module into the final \texttt{.aot} shared object, ensuring the orchestrator can
+accurately calculate the runtime offsets for function redirection.
+
+\vspace{1em}
+
+While the framework's architecture mandates the use of WebAssembly and AOT compilation, 
+it does not strictly couple the orchestrator to any single proprietary toolchain. Any Wasm 
+runtime that satisfies the execution and compilation prerequisites can theoretically be 
+employed. However, for the concrete implementation of this framework, the WebAssembly 
+Micro Runtime (WAMR) \cite{wamr2021} was selected as the execution engine and compiler 
+backend.
+
+WAMR was chosen over alternative runtimes due to several critical technical advantages 
+that align perfectly with the framework's requirements:
+
+\begin{itemize}
+    \item \textbf{Dual Execution Modes:} WAMR natively supports executing Wasm modules in 
+        both an interpreter mode and an Ahead-of-Time mode. This flexibility aids in early 
+        debugging and ensures the runtime is fundamentally designed to handle the memory 
+        sandbox across different execution paradigms.
+
+    \item \textbf{LLVM-Backed Compiler:} The WAMR suite includes \texttt{wamrc}, a dedicated 
+        AOT compiler leveraging the robust LLVM infrastructure \cite{lattner2004llvm}. This 
+        guarantees native machine code generation for the target host architecture.
+
+    \item \textbf{Source Extensibility:} The runtime is written in C and is structurally 
+        lightweight, making it easy to patch, modify, and integrate directly 
+        into the orchestrator's core memory space without introducing heavy dependencies.
+
+    \item \textbf{Binary Section Control:} Crucially for the framework's instrumentation 
+        needs, \texttt{wamrc} grants developers granular control over the compilation 
+        process. It allows the user to explicitly dictate which metadata sections from the 
+        original Wasm module are preserved and embedded into the final native \texttt{.aot} 
+        binary. This directly satisfies the requirement to retain the \texttt{.debug\_info} 
+        DWARF sections, a feature essential for extracting the exact memory offsets 
+        required to locate and hook the target hardware-dependent functions at runtime.
+\end{itemize}
+
+Ultimately, while WAMR provides a customizable foundation for generating 
+and executing the \texttt{lib.so} shared objects, its utilization is an implementation 
+detail rather than an architectural constraint. The fundamental solution to the execution 
+and ISA mismatch lies entirely within the AOT abstraction layer itself.

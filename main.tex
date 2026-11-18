@@ -16,6 +16,20 @@
 %\usepackage[color={[gray]{0.85}}]{draftwatermark}
 %% NOTE: high values -> less visible
 
+\usepackage{listings}
+\usepackage{xcolor}
+
+\lstdefinestyle{cfgstyle}{
+    basicstyle=\ttfamily\small,
+    backgroundcolor=\color{gray!5},
+    frame=single,
+    rulecolor=\color{gray!40},
+    breaklines=true,
+    captionpos=b, % Puts the caption at the bottom
+    commentstyle=\color{gray}\itshape,
+    morecomment=[l]{\#} % Tells LaTeX that lines starting with # are comments
+}
+
 % ToC customization
 \setlength{\cftbeforechapskip}{7pt} % there are more variables like this set in the template file
 \setcounter{tocdepth}{4} % ToC depth
