@@ -1,0 +1,125 @@
+\subsection{Peripheral Plugin}\label{subsec:peripheral_plugin}
+With the macroscopic transport layer established by the Bus plugin, the framework requires 
+active hardware endpoints capable of utilizing these virtual cables. This intermediary role 
+is fulfilled by the Peripheral plugin. The virtual peripheral acts as the definitive bridge 
+between the external network topology and the internal execution core.
+
+As established in Section \ref{subsec:virtual_peripheral}, replicating autonomous silicon 
+co-processors in software requires solving strict concurrency and memory isolation challenges. 
+To achieve this, the Peripheral plugin strictly adheres to a stateless \textit{blueprint} 
+and stateful \textit{deployment} architecture.
+
+\vspace{1em}
+
+The blueprint of a peripheral is defined by its \texttt{config.cfg} manifest. This file 
+dictates the peripheral's structural requirements, memory footprint, and topological 
+dependencies, allowing the orchestrator to instantiate multiple isolated deployments from 
+a single blueprint without state collisions. A complete Peripheral manifest defines the
+following categories:
+
+\begin{itemize}
+    \item \textbf{\texttt{\%PKG\_TYPE} and \texttt{\%NAME}:} The package type is strictly 
+        declared as \texttt{Peripheral}. The name assigns the stateless blueprint identifier 
+        (e.g., \texttt{SerialUart}), which the virtual board will later use to spawn specific 
+        deployments.
+    \item \textbf{\texttt{\%REQUIRED\_MEM}:} This defines the memory footprint (in bytes) 
+        required to maintain the peripheral's internal state machine across its execution 
+        lifecycle.
+    \item \textbf{\texttt{\%INIT} and \texttt{\%LOOP}:} These categories define the bipartite 
+        lifecycle of the deployment. They specify the exported C symbols for the initialization 
+        setup and the continuous execution loop.
+    \item \textbf{\texttt{\%INPUT\_VAR}, \texttt{\%OUTPUT\_VAR}, \texttt{\%INOUT\_VAR}:} To 
+        resolve \textit{Shared Memory Access}, these categories expose a list of internal 
+        data pointers. During initialization, the orchestrator dynamically redirects these 
+        pointers to map directly into the execution core's linear memory space, granting the 
+        peripheral zero-copy read/write access (e.g., simulating Direct Memory Access).
+    \item \textbf{\texttt{\%N\_OUT\_INT}:} To resolve \textit{Asynchronous Signaling}, this 
+        integer declares the number of hardware interrupt lines the peripheral can fire 
+        (indexed from 0). The orchestrator routes these lines to the board's Virtual Interrupt 
+        Controller (VIC).
+    \item \textbf{\texttt{\%BUS}:} This category declares the peripheral's external network 
+        dependencies by referencing a loaded Virtual Bus blueprint (e.g., \texttt{BaseSerial}).
+\end{itemize}
+
+Here is an example of a \texttt{config.cfg} for a Virtual Peripheral plugin:
+\begin{lstlisting}[style=cfgstyle, caption={Virtual Peripheral configuration manifest (\texttt{.cfg})}, label={lst:peripheral_config}]
+# Type of the pkg
+%PKG_TYPE
+Peripheral
+
+# Type name of the peripheral
+%NAME
+SerialUart
+
+# Required memory for deployment state in bytes
+%REQUIRED_MEM
+256
+
+# Init function signature: int init(void* hw_interface)
+%INIT
+init
+
+# Main entry function signature: void main()
+%LOOP
+main
+
+# Redirectable input pointer (Peripheral reads from Board)
+%INPUT_VAR
+data_to_write
+
+# Redirectable output pointer (Peripheral writes to Board)
+%OUTPUT_VAR
+data_written
+
+# Redirectable bidirectional pointer
+%INOUT_VAR
+data_buffer
+
+# Number of output interrupt lines (starting from 0)
+%N_OUT_INT
+1
+
+# Required Virtual Bus protocol
+%BUS
+BaseSerial
+\end{lstlisting}
+
+\vspace{1em}
+
+Like the Bus, the Peripheral's accompanying \texttt{lib.so} file is a standard, natively 
+compiled host shared object (Linux \texttt{amd64} ELF). However, because a peripheral models 
+an autonomous hardware clock domain, its execution model is highly specialized.
+
+When the orchestrator provisions a peripheral deployment, it spawns the native shared 
+object as a dedicated Operating System process. This allows the peripheral's \texttt{loop} 
+function (e.g., \texttt{main}) to execute as an infinite, non-returning routine in true 
+parallel with the execution core, flawlessly replicating \textit{Hardware Concurrency}. 
+Crucially, this spawned process is assigned to the exact same OS process group as the main 
+virtual board. This architectural grouping directly satisfies the \textit{Lifecycle 
+Synchronization} requirement; by issuing a single POSIX signal to the process group, the 
+simulator can instantaneously pause or resume the firmware and all attached peripherals in 
+unison during debugging.
+
+Before the continuous \texttt{loop} phase begins, the deployment must execute its 
+\texttt{init} phase. As mandated by the framework's ABI, the initialization function must 
+accept a generic hardware abstraction interface pointer (\texttt{void* hw\_interface}):
+
+\begin{lstlisting}[language=C, style=cfgstyle, caption={C ABI Pseudocode for the Peripheral Initialization}]
+// Bipartite Lifecycle interface exported by the Peripheral
+int32_t init(void* hw_interface);
+void main(void); // Non-returning execution loop
+\end{lstlisting}
+
+This \texttt{hw\_interface} injection serves as the architectural interface of the deployment 
+provided by the orchestrator.
+By passing this interface during the \texttt{init} phase, the orchestrator equips the isolated
+peripheral process with the necessary conduits to interact with the outside world, securely
+wiring it into the broader simulation environment.
+
+With the macroscopic transport networks modeled by the Bus plugins and the hardware 
+co-processors instantiated as independent Peripheral deployments, the framework requires 
+a central hub to integrate these disparate components into a cohesive microcontroller 
+system. This consolidation is the responsibility of the Board plugin. Acting as the 
+apex of the dependency chain, the Virtual Board dictates the overarching hardware 
+topology, routes the peripheral interrupts, and hosts the isolated execution core 
+where the target firmware actively runs.

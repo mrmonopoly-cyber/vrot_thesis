@@ -1,0 +1,90 @@
+\section{Plugin Ingestion}\label{sec:plugin_ingestion}
+To execute the user-defined simulation script, the internal architecture of the orchestrator 
+must translate programmatic commands into active operating system constructs. Because the 
+entire framework is built upon a modular architecture, the foundation of this process relies 
+on the management of plugins. 
+
+This section details the complete lifecycle of these components. Specifically, it 
+defines what the plugins create by examining the structural anatomy of the archives, 
+explains how they are parsed and validated by the orchestrator during the ingestion phase, 
+and details how their shared objects are ultimately instantiated to dynamically construct 
+the distributed simulation environment.
+
+\vspace{1em}
+
+Regardless of its specific role within the topology, every modular component in 
+the framework is packaged as a standardized archive. To ensure uniform ingestion by the 
+orchestrator, every plugin archive strictly contains two elements:
+
+\begin{enumerate}
+    \item Shared Object (\texttt{lib.so}):\\
+        The shared object encapsulates the active executable binary of the component. The specific 
+        entry points and execution behavior exposed by this binary depend entirely on the plugin's 
+        classification:
+
+        \begin{itemize}
+            \item \textbf{Virtual Board:} The shared object contains the compiled execution binary 
+                of the target firmware, bundled with the necessary logic to be executed within the 
+                isolated execution core sandbox.
+            \item \textbf{Virtual Peripheral:} The shared object contains the active software logic 
+                representing the hardware co-processor. Recalling the architecture defined in 
+                Chapter \ref{ch:conceptual_architecture}, this binary exposes specific \texttt{init} 
+                and \texttt{loop} functions, allowing the orchestrator to spawn it as an active, 
+                concurrent state machine.
+            \item \textbf{Virtual Bus (VBus):} The shared object contains the transport-agnostic 
+                networking logic. Because a VBus operates strictly as a structural initializer rather 
+                than an active processing node, this binary exposes only an \texttt{init} function 
+                utilized to provision the underlying Inter-Process Communication (IPC) channels.
+        \end{itemize}
+
+    \item Configuration Manifest (\texttt{config.cfg}):\\
+        This manifest provides the orchestrator with the metadata 
+        required to identify the plugin's type (Board, Peripheral, or Bus). Furthermore, it details 
+        the specific infrastructural characteristics and dependencies required by that component. 
+        Because the orchestrator parses this manifest before loading the shared object into memory, 
+        it knows exactly how to allocate memory, map interfaces, and orchestrate the process lifecycle 
+        tailored to that specific plugin type.
+\end{enumerate}
+
+\vspace{4em}
+
+When the user invokes the command to add a package within the simulation script, the 
+orchestrator initiates the ingestion phase. First, the framework extracts the contents of 
+the specified archive into a dynamically generated temporary directory within 
+the host's \texttt{/tmp} filesystem. By unpacking the archive onto the host filesystem, 
+the orchestrator secures absolute file paths for the underlying shared objects, which are 
+required by the host operating system's dynamic linker later in the initialization sequence.
+
+Once extracted, the orchestrator reads the \texttt{.cfg} configuration manifest. To minimize 
+overhead and dependency bloat, the framework utilizes a lightweight, custom text-based 
+parsing engine rather than relying on heavy serialization libraries. The manifest structure 
+follows a strict, category-based syntax:
+
+\begin{itemize}
+    \item \textbf{Comments:} Any line beginning with a \texttt{\#} symbol is treated as a 
+        comment and ignored by the parser.
+    \item \textbf{Category Headers:} The configuration is divided into distinct sections. A 
+        new category is declared with a line starting with the \texttt{\%} symbol 
+        (e.g., \texttt{\%PKG\_TYPE} or \texttt{\%MAIN\_ENTRY}).
+    \item \textbf{Category Elements:} All subsequent lines following a category header define 
+        the elements belonging to that category. A category may contain zero, one, or multiple 
+        elements depending on the infrastructural requirements being declared.
+\end{itemize}
+
+By parsing this custom manifest, the orchestrator builds an internal representation of the 
+plugin. Crucially, every manifest must include a \texttt{\%PKG\_TYPE} category containing 
+exactly one exclusive value, which dictates how the orchestrator will initialize and manage 
+the accompanying shared object. The valid values for this single-element category are 
+strictly defined as \texttt{Board}, \texttt{Peripheral}, or \texttt{Bus}, ensuring a plugin 
+cannot possess overlapping roles. Alongside this primary classification, the parser extracts 
+further critical metadata depending on the component's role.
+
+With the standard archive anatomy established and the ingestion mechanism capable of 
+extracting and classifying the manifests, the orchestrator must process each component 
+according to its specific architectural role. The following subsections detail the internal 
+structure, configuration requirements, and instantiation mechanics of the three plugin 
+types, beginning with the first element of the simulation: the Bus.
+
+\input{chapters/3_system/bus}
+\input{chapters/3_system/peripheral}
+\input{chapters/3_system/board}
