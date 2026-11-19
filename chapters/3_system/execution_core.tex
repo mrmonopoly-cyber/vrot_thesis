@@ -1,0 +1,90 @@
+\subsection{Execution Core}\label{subsec:execution_core_runtime}
+The Execution Core serves as the computational heart of the Virtual Board, responsible for 
+executing the unmodified bare-metal target firmware within a secure environment while 
+reproducing the hardware execution semantics of the target microcontroller. 
+
+At the operating system level, the orchestrator instantiates each Execution Core as a 
+dedicated Linux process. This process separation satisfies the framework's strict 
+inter-node isolation requirement, ensuring that memory corruption or crashes within one 
+board's firmware cannot propagate to other simulated nodes. 
+
+Internally, this Linux process is architected around a dual-thread concurrency model to 
+efficiently handle both synchronous firmware execution and asynchronous hardware events. 
+The core is structurally divided into the following two threads:
+
+\begin{enumerate}
+    \item \textbf{Main Thread (Sandbox and VIC):}\\
+        The primary thread is responsible for the synchronous execution of the simulated 
+        hardware. It simultaneously hosts two critical subsystems:
+        \begin{itemize}
+            \item \textit{The Firmware Sandbox:} This subsystem runs the embedded instance of the 
+                WebAssembly Micro Runtime (WAMR) \cite{wamr2021}. It executes the Ahead-of-Time 
+                (AOT) compiled firmware natively on the host processor, strictly confining all 
+                memory operations within the allocated linear memory sandbox.
+            \item \textit{The Virtual Interrupt Controller (VIC):} Residing alongside the sandbox, 
+                the VIC emulates the nested vectored interrupt logic of a physical microcontroller. 
+                Because it operates on the same thread as the sandbox, the VIC can safely and 
+                instantaneously preempt the firmware's execution flow, push the virtual CPU 
+                context, and invoke the appropriate Interrupt Service Routine (ISR) when a 
+                hardware interrupt is triggered.
+        \end{itemize}
+
+    \item \textbf{IRQ Channel Reader Thread:}\\
+        Because the main thread is continuously occupied executing the firmware's \texttt{while(1)} 
+        super-loop, it cannot actively poll for incoming asynchronous events without introducing 
+        unrealistic latency. To resolve this, the Execution Core spawns a secondary, concurrent 
+        thread dedicated exclusively to monitoring hardware signals. The IRQ Channel Reader 
+        operates continuously in the background, listening on the core's input channels for 
+        Interrupt Request (IRQ) signals emitted by attached Virtual Peripherals. When an incoming 
+        IRQ is detected, this thread reads the request and safely forwards the interrupt payload 
+        across the thread boundary to the VIC on the main thread, triggering the preemption of 
+        the firmware sandbox.
+\end{enumerate}
+
+\centerimage{execution_core}{General Scheme of the execution core}
+
+\paragraph*{WAMR Configuration and Shared Memory Injection: \\}
+
+Within the Execution Core's main thread, the primary initialization task is configuring the 
+WebAssembly Micro Runtime (WAMR) sandbox. However, establishing this execution environment exposes 
+a critical architectural conflict regarding memory ownership and inter-process visibility.
+
+By default, when WAMR instantiates a compiled WebAssembly module, the runtime automatically 
+allocates the required linear memory buffer on its own private heap. While this default behavior 
+is sufficient for isolated applications, it fundamentally breaks the framework's distributed 
+architecture. If the linear memory resides in a private heap allocation, the autonomous Virtual 
+Peripherals, which operate as entirely separate Linux processes, cannot access it. Without a 
+shared address space, the zero-copy memory mapping required by the Peripherals to simulate Direct 
+Memory Access (DMA) and shared buffers becomes impossible.
+
+To resolve this, the framework must forcefully seize control of the sandbox's memory allocation 
+process. The linear memory must be a pre-allocated POSIX shared memory block, whose exact capacity 
+is dictated by the \texttt{\%MEM\_SIZE} parameter previously extracted from the Board plugin's 
+manifest (e.g., \texttt{4 GB}), that is injected into the runtime, rather than privately allocated 
+by the runtime itself.
+
+To achieve this memory injection, the framework leverages WAMR's custom allocator interface. 
+During the runtime initialization phase on the main thread, the orchestrator overrides the 
+default memory management routines by passing a custom allocator structure containing pointers to 
+custom \texttt{malloc}, \texttt{realloc}, and \texttt{free} hooks.
+
+When WAMR begins instantiating the module, it invokes this custom \texttt{malloc} function, 
+passing a usage flag indicating the specific purpose of the requested memory. The orchestrator 
+intercepts these requests to split the memory domains:
+
+\begin{itemize}
+    \item \textbf{Runtime Control Structures (\texttt{Alloc\_For\_Runtime}):} If WAMR requests memory 
+        for its internal tracking or execution state, the orchestrator delegates the request to the 
+        standard Linux OS \texttt{malloc}, allowing WAMR to safely allocate these private structures 
+        on the process's standard heap.
+    \item \textbf{Firmware Sandbox (\texttt{Alloc\_For\_LinearMemory}):} If the usage flag indicates 
+        the memory is strictly for the WebAssembly linear sandbox, the orchestrator bypasses standard 
+        allocation. It verifies that the runtime's requested size does not exceed the footprint defined 
+        by the board's \texttt{\%MEM\_SIZE} capacity. Once verified, it returns the raw pointer to 
+        the globally pre-allocated shared memory segment.
+\end{itemize}
+
+By selectively hijacking the linear memory allocation, the framework successfully tricks WAMR 
+into using a globally shared memory space as its strict execution sandbox. This guarantees that 
+the firmware remains confined within WAMR's boundaries, while seamlessly allowing isolated 
+Peripheral processes to map, read, and write directly to that exact same memory block.

@@ -14,3 +14,9 @@
 \newcommand{\equalexpl}[1]{%
   \underset{\substack{\uparrow\\\mathrlap{\text{\hspace{-1em}#1}}}}{=}}
 
+\newcommand{\centerimage}[2]{ \begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{#1}
+    \caption{#2}
+    \label{fig:#1}
+\end{figure}}
