@@ -48,7 +48,7 @@ these user-defined commands, the internal architecture of the orchestrator must 
 unpacking of plugin archives, the dynamic loading of shared objects, and the strict lifecycle 
 management of the operating system processes. 
 
-The lifecycle of a simulation—and the structure of this chapter—is entirely governed by the 
+The lifecycle of a simulation, and the structure of this chapter, is entirely governed by the 
 orchestrator API across four distinct phases:
 
 \begin{enumerate}
@@ -68,6 +68,9 @@ orchestrator API across four distinct phases:
         The orchestrator actively runs the simulation, facilitating programmatic suspend and 
         resume, and allowing for direct host-level state introspection of the executing 
         nodes.
+    \item \textbf{Simulator Validity:} Evaluates the implemented Proof of Concept against the 
+        theoretical model defined in Chapter \ref{ch:conceptual_architecture}, 
+        verifying that the concrete software choices successfully fulfill all established requirements.
 \end{enumerate}
 
 The realization of this software-defined distributed system begins with the acquisition 
