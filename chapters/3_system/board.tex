@@ -1,7 +1,6 @@
 \subsection{Board Plugin}\label{subsec:board_plugin}
-The Board plugin serves as the central hub of the simulated node. It encapsulates 
-the execution core and defines the overarching hardware topology required by the target 
-firmware \cite{szyperski2002component}. 
+The Board plugin serves as the central hub of the simulated node. It defines the overarching
+hardware topology required by the target firmware \cite{szyperski2002component}. 
 
 \vspace{1em}
 
@@ -120,7 +119,7 @@ prior to execution. This lowering process compiles the hardware-agnostic Wasm mo
 directly into a host-compatible shared object \cite{gackstatter2021webassembly, fawaz2020sledge}.
 
 By translating the Wasm Intermediate Representation into the native Instruction Set 
-Architecture (ISA) of the host (e.g., x86\_64 or ARM64), AOT compilation systematically 
+Architecture (ISA) of the host (Linux amd64), AOT compilation systematically 
 solves both operational challenges:
 
 \begin{itemize}
@@ -139,20 +138,23 @@ solves both operational challenges:
         logic defined in the simulation environment.
 \end{itemize}
 
-While AOT compilation aligns the instruction sets to mechanically permit inline hooking, the
-orchestrator still must determine the exact memory locations where these hooks should be
-injected. The framework relies on DWARF debugging information \cite{dwarf2017standard} to resolve
-the memory offsets of target hardware functions. By compiling the original firmware into
-WebAssembly with debugging symbols enabled (e.g., via the \texttt{-ggdb} flag), the resulting Wasm
-module retains critical metadata, specifically the \texttt{.debug\_info} section mapping source
-functions to bytecode offsets. 
+While AOT compilation aligns the instruction sets to mechanically permit inline hooking, 
+the framework faces a secondary challenge: host-level state introspection. To allow the 
+orchestrator to read and write to specific firmware variables during simulation, it must 
+know their exact locations within the linear memory sandbox. The framework relies on DWARF 
+debugging information \cite{dwarf2017standard} to resolve these memory offsets. By compiling 
+the original firmware into WebAssembly with debugging symbols enabled (e.g., via the 
+\texttt{-ggdb} flag), the resulting Wasm module retains critical metadata, specifically the 
+\texttt{.debug\_info} section, which maps source code variables to their relative bytecode 
+addresses.
 
-However, lowering this bytecode into a native binary presents a secondary challenge: standard AOT
+However, lowering this bytecode into a native binary presents an obstacle: standard AOT
 compilers typically strip non-executable debugging metadata to minimize the footprint of the
 generated object. Therefore, the framework strictly requires an AOT compiler capable of explicit
 section preservation, allowing the necessary DWARF metadata to be forcefully copied from the
-intermediate Wasm module into the final \texttt{.aot} shared object, ensuring the orchestrator can
-accurately calculate the runtime offsets for function redirection.
+intermediate Wasm module into the final \texttt{.aot} shared object. This ensures the 
+orchestrator can accurately calculate the runtime memory locations of internal firmware 
+variables for state inspection.
 
 \vspace{1em}
 
@@ -186,7 +188,7 @@ that align perfectly with the framework's requirements:
         original Wasm module are preserved and embedded into the final native \texttt{.aot} 
         binary. This directly satisfies the requirement to retain the \texttt{.debug\_info} 
         DWARF sections, a feature essential for extracting the exact memory offsets 
-        required to locate and hook the target hardware-dependent functions at runtime.
+        required to locate internal variables for host-level state introspection.
 \end{itemize}
 
 Ultimately, while WAMR provides a customizable foundation for generating 

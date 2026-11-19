@@ -84,6 +84,36 @@ a standardized "virtual cable", and injects it directly into the memory space of
 peripherals. This dynamic dispatch ensures that any attached components can seamlessly transmit 
 byte arrays across the overarching network topology using a unified, contract-driven software interface.
 
+\vspace{1em}
+
+To prepare this architecture for runtime deployment, the orchestrator executes a strict 
+ingestion sequence when loading the plugin archive. This process translates the raw file 
+assets into a stateless in-memory blueprint:
+
+\begin{enumerate}
+    \item \textbf{Dynamic Loading and Symbol Resolution:} The orchestrator first dynamically 
+        loads the \texttt{lib.so} shared object into its own host memory space. It immediately 
+        resolves and extracts the memory addresses of the exported \texttt{init} and 
+        \texttt{get\_vtable} symbols, retaining these function pointers for future execution.
+    \item \textbf{Manifest Parsing and Validation:} The orchestrator then parses the 
+        \texttt{config.cfg} manifest. It iterates through the text categories to extract the 
+        topological limits (such as \texttt{\%SIZE} and \texttt{\%MAX\_NUM\_CONNETIONS}) and 
+        the internal \texttt{\%NAME}. During this pass, it performs strict validation to ensure 
+        the \texttt{\%PKG\_TYPE} is correct and that no mandatory infrastructural fields are missing.
+    \item \textbf{Blueprint Consolidation:} Finally, the extracted function pointers and parsed 
+        configuration parameters are merged into a unified, stateless data structure. This 
+        completed blueprint remains passively in the orchestrator's memory, containing all 
+        the pre-validated logic and metadata required to instantly instantiate active bus 
+        deployments during the subsequent Simulation Linking phase.
+\end{enumerate}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.9\textwidth]{bus_blueprint}
+    \caption{Translation of the raw plugin assets into the stateless \texttt{VBus} in-memory blueprint structure.}
+    \label{fig:vbus_blueprint}
+\end{figure}
+
 With the macroscopic transport layer established by the Bus plugin, the framework 
 requires active hardware endpoints capable of utilizing these virtual cables. This 
 intermediary role is fulfilled by the Peripheral plugin. By consuming the injected 

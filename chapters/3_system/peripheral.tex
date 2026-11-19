@@ -20,29 +20,25 @@ following categories:
 \begin{itemize}
     \item \textbf{\texttt{\%PKG\_TYPE} and \texttt{\%NAME}:} The package type is strictly 
         declared as \texttt{Peripheral}. The name assigns the stateless blueprint identifier 
-        (e.g., \texttt{uart\_star4}), which the virtual board will later use to spawn specific 
+        (e.g., \texttt{SerialUart}), which the virtual board will later use to spawn specific 
         deployments.
-    \item \textbf{\texttt{\%PE\_SIZE}:} This defines the memory footprint (in bytes) 
+    \item \textbf{\texttt{\%REQUIRED\_MEM}:} This defines the memory footprint (in bytes) 
         required to maintain the peripheral's internal state machine across its execution 
         lifecycle.
-    \item \textbf{\texttt{\%INIT} and \texttt{\%MAIN}:} These categories define the bipartite 
+    \item \textbf{\texttt{\%INIT} and \texttt{\%LOOP}:} These categories define the bipartite 
         lifecycle of the deployment. They specify the exported C symbols for the initialization 
         setup and the continuous execution loop.
-    \item \textbf{\texttt{\%RDONLY\_DATA\_PTR}, \texttt{\%WRONLY\_DATA\_PTR}, \texttt{\%WRDR\_DATA\_PTR}:} To 
-        resolve \textit{Shared Memory Access}, these categories define the quantity of internal 
-        data pointers (read-only, write-only, and bidirectional, respectively) that the peripheral 
-        requires. During initialization, the orchestrator dynamically redirects these 
+    \item \textbf{\texttt{\%INPUT\_VAR}, \texttt{\%OUTPUT\_VAR}, \texttt{\%INOUT\_VAR}:} To 
+        resolve \textit{Shared Memory Access}, these categories expose a list of internal 
+        data pointers. During initialization, the orchestrator dynamically redirects these 
         pointers to map directly into the execution core's linear memory space, granting the 
         peripheral zero-copy read/write access (e.g., simulating Direct Memory Access).
-    \item \textbf{\texttt{\%N\_OUT\_VARS}:} To resolve \textit{Asynchronous Signaling}, this 
+    \item \textbf{\texttt{\%N\_OUT\_INT}:} To resolve \textit{Asynchronous Signaling}, this 
         integer declares the number of hardware interrupt lines the peripheral can fire 
-        (e.g., an interrupt triggered upon completing the reception of a packet). The orchestrator 
-        routes these lines to the board's Virtual Interrupt Controller (VIC).
-    \item \textbf{\texttt{\%N\_IN\_TRIGGERS}:} To support \textit{Software-to-Hardware Actuation}, 
-        this category defines the number of input triggers the peripheral exposes, allowing the 
-        execution core to synchronously command the peripheral (e.g., triggering a transmission).
+        (indexed from 0). The orchestrator routes these lines to the board's Virtual Interrupt 
+        Controller (VIC).
     \item \textbf{\texttt{\%BUS}:} This category declares the peripheral's external network 
-        dependencies by referencing a loaded Virtual Bus blueprint (e.g., \texttt{P2P\_Uart}).
+        dependencies by referencing a loaded Virtual Bus blueprint (e.g., \texttt{BaseSerial}).
 \end{itemize}
 
 Here is an example of a \texttt{config.cfg} for a Virtual Peripheral plugin:
@@ -53,43 +49,39 @@ Peripheral
 
 # Type name of the peripheral
 %NAME
-uart_star4
+SerialUart
 
 # Required memory for deployment state in bytes
-%PE_SIZE
-2168
+%REQUIRED_MEM
+256
 
 # Init function signature: int init(void* hw_interface)
 %INIT
-pe_init
+init
 
 # Main entry function signature: void main()
-%MAIN
-pe_main
+%LOOP
+main
 
-# Number of Read-Only pointers (e.g., TX buffer)
-%RDONLY_DATA_PTR
-1
+# Redirectable input pointer (Peripheral reads from Board)
+%INPUT_VAR
+data_to_write
 
-# Number of Write-Only pointers (e.g., RX buffer, Data Len)
-%WRONLY_DATA_PTR
-2
+# Redirectable output pointer (Peripheral writes to Board)
+%OUTPUT_VAR
+data_written
 
-# Number of Bidirectional pointers
-%WRDR_DATA_PTR
-0
+# Redirectable bidirectional pointer
+%INOUT_VAR
+data_buffer
 
-# Number of output variables/interrupts (e.g., IDLE trigger)
-%N_OUT_VARS
-1
-
-# Number of input triggers (e.g., start transmission)
-%N_IN_TRIGGERS
+# Number of output interrupt lines (starting from 0)
+%N_OUT_INT
 1
 
 # Required Virtual Bus protocol
 %BUS
-P2P_Uart
+BaseSerial
 \end{lstlisting}
 
 \vspace{1em}
@@ -100,7 +92,7 @@ an autonomous hardware clock domain, its execution model is highly specialized.
 
 When the orchestrator provisions a peripheral deployment, it spawns the native shared 
 object as a dedicated Operating System process. This allows the peripheral's \texttt{loop} 
-function (e.g., \texttt{pe\_main}) to execute as an infinite, non-returning routine in true 
+function (e.g., \texttt{main}) to execute as an infinite, non-returning routine in true 
 parallel with the execution core, flawlessly replicating \textit{Hardware Concurrency},
 defined in section \ref{subsec:virtual_peripheral}.
 Crucially, this spawned process is assigned to the exact same OS process group as the main 
@@ -112,18 +104,51 @@ unison during debugging.
 
 Before the continuous \texttt{loop} phase begins, the deployment must execute its 
 \texttt{init} phase. As mandated by the framework's ABI, the initialization function must 
-accept a generic hardware abstraction interface pointer (\texttt{void* hw\_interface}):
+accept a pointer to its own allocated memory state (\texttt{p\_self}) and a hardware 
+abstraction interface (\texttt{VrotPE}):
 
 \begin{lstlisting}[language=C, style=cfgstyle, caption={C ABI Pseudocode for the Peripheral Initialization}]
 // Bipartite Lifecycle interface exported by the Peripheral
-int32_t pe_init(void* hw_interface);
-void pe_main(void); // Non-returning execution loop
+int32_t pe_init(void* p_self, struct VrotPE* hw_interface);
+void pe_main(void* p_self); // Non-returning execution loop
 \end{lstlisting}
 
 This \texttt{hw\_interface} injection serves as the architectural interface of the deployment 
 provided by the orchestrator. By passing this interface during the \texttt{init} phase, 
 the orchestrator equips the isolated peripheral process with the necessary conduits to 
-interact with the outside world, securely wiring it into the broader simulation environment.
+interact with the outside world (such as the Bus and the Board), securely wiring it into 
+the broader simulation environment.
+
+\vspace{1em}
+
+To prepare this architecture for runtime deployment, the orchestrator executes an ingestion 
+sequence identical in philosophy to the Bus plugin. It translates the raw Peripheral assets 
+into a stateless in-memory blueprint:
+
+\begin{itemize}
+    \item \textbf{Dynamic Loading and Function Extraction:} The orchestrator dynamically 
+        loads the \texttt{lib.so} shared object into its host memory space. It explicitly 
+        resolves the C function pointers mapped by the \texttt{\%INIT} and \texttt{\%MAIN} 
+        categories in the manifest, retaining them for the deployment's lifecycle phases.
+    \item \textbf{Manifest Parsing and Topology Validation:} The orchestrator parses the 
+        \texttt{config.cfg} manifest, extracting the memory requirements (\texttt{\%PE\_SIZE}), 
+        the interface counts (triggers, interrupts, data pointers), and the external bus 
+        dependencies. It enforces strict structural validation, immediately aborting the 
+        ingestion if the mandatory lifecycle symbols are absent or unresolvable.
+    \item \textbf{Blueprint Consolidation:} All parsed parameters and extracted function 
+        pointers are bundled into a unified, stateless data structure. This blueprint sits 
+        passively in memory, acting as a verified factory. When the orchestrator reaches the 
+        Simulation Building phase, it simply invokes a \texttt{deploy()} method on this 
+        blueprint to instantly spin up active, stateful Peripheral deployments.
+\end{itemize}
+
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.9\textwidth]{peripheral_blueprint}
+    \caption{Translation of the raw Peripheral assets into the stateless \texttt{Peripheral} in-memory blueprint structure.}
+    \label{fig:peripheral_blueprint}
+\end{figure}
 
 With the macroscopic transport networks modeled by the Bus plugins and the hardware 
 co-processors instantiated as independent Peripheral deployments, the framework requires 
