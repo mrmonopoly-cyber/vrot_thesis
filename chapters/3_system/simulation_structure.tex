@@ -1,0 +1,54 @@
+\section{Simulation Structure}\label{sec:simulation_structure}
+With the static anatomy of the framework's plugins established in Section \ref{sec:plugin_structure}, 
+the focus must shift to how these discrete assets are utilized at runtime.
+
+This section details the overarching architecture of the active simulation environment. It 
+transitions from the static file structures defined on disk to the dynamic operating system 
+constructs managed by the framework. Specifically, this section defines the structure of 
+the simulation, and how each runtime element, ranging from the central orchestration engine to the 
+interconnected deployment nodes, is defined, and represented during execution.
+
+\vspace{1em}
+
+At a macroscopic level, the active simulation environment is structured as a distributed 
+network composed of one or multiple \textit{Virtual Boards}. Each virtual board operates 
+as a distinct, self-contained computational node within the broader system. 
+
+Internally, a single Virtual Board is subdivided into two primary computational elements: 
+a central \textit{execution core} and a constellation of zero or more \textit{virtual peripherals} 
+acting as hardware co-processors. The execution core is responsible for running the sandboxed 
+target firmware and natively hosts the Virtual Interrupt Controller (VIC). 
+
+To function as a cohesive microcontroller unit, the execution core and its associated 
+peripherals must continuously exchange data and hardware signals. This internal 
+synchronization is facilitated by a dedicated \textit{Internal Software Interface} owned 
+by each Virtual Peripheral. This interface enables bidirectional interaction with the 
+Execution Core, granting the peripheral zero-copy memory access and the ability to 
+directly trigger the core's VIC.
+
+Crucially, this interface-driven architecture enforces strict decoupling. Because the 
+simulation's runtime engine dynamically resolves and links these interfaces during the 
+initialization phase, neither the Execution Core nor the individual Peripheral requires 
+hardcoded knowledge of the specific component to which they are attached. They simply 
+utilize their respective endpoints of the software interface, remaining completely 
+agnostic to the underlying implementation on the other side.
+
+While this internal interface binds a single board together, the framework must also 
+replicate the macroscopic physical connections between distinct microcontrollers. To 
+achieve this, virtual peripherals capable of external communication own a secondary 
+software interface bound to a specific \textit{Virtual Bus}. 
+
+Because physical hardware communication is strictly protocol-dependent, Virtual Buses are 
+instantiated as isolated, protocol-specific transport layers. A UART peripheral interfaces 
+exclusively with a UART Virtual Bus, while an SPI peripheral connects to a distinct SPI 
+Virtual Bus. Through these shared, protocol-specific bus layers, a virtual peripheral 
+can seamlessly route data payloads to other compatible virtual peripherals—even those 
+residing on entirely different virtual boards—forming a fully interconnected, 
+software-defined distributed system.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{vrot_scheme}
+    \caption{General Scheme of a simulation}
+    \label{fig:vrot_scheme}
+\end{figure}
