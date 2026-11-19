@@ -17,15 +17,54 @@ parts:
 
 \begin{enumerate}
     \item \textbf{Board Deployment:} Details the instantiation of the central execution 
-        core, exploring how the orchestrator allocates the virtual memory sandbox, 
-        spawns the target firmware within the WebAssembly Micro Runtime (WAMR), 
-        establishes the foundational OS process group, and define the Virtual Interrupt Controller
-        implementation.
+        core, exploring how the orchestrator allocates the POSIX shared memory sandbox, 
+        spawns the target firmware within the WebAssembly Micro Runtime (WAMR), and 
+        establishes the foundational OS process group and synchronization barrier.
     \item \textbf{Peripheral Deployment:} Details the instantiation of the hardware 
         co-processors, explaining how the orchestrator spawns native peripheral processes, 
-        injects the required memory pointers, and securely wires them to the board's 
+        injects zero-copy memory readers, and securely groups them with the board's 
         execution core.
 \end{enumerate}
+
+\vspace{1em}
+
+Before exploring the deployment of these individual components, it is necessary to establish 
+the underlying communication primitive that connects them. Because the framework distributes 
+the microcontroller's architecture across multiple isolated operating system processes, it 
+requires a standardized, asynchronous Inter-Process Communication (IPC) backbone to coordinate 
+state changes and events between these independent execution silos.
+
+To fulfill this requirement, the framework introduces the \textit{Cross-Channel}, a lightweight, 
+unidirectional IPC wrapper built directly on top of POSIX message queues (\texttt{mqueue}). 
+Unlike standard Unix pipes, which act as unstructured, continuous byte streams, POSIX message 
+queues natively support discrete, prioritized message boundaries. This structural characteristic 
+makes them ideal for transmitting well-defined software events without requiring complex stream parsing.
+
+The Cross-Channel abstracts the \texttt{mqueue} into a generalized event conduit, managed through a 
+central \texttt{CrossChannelController}. This controller handles the provisioning and lifecycle of 
+the underlying kernel resource. Components intended to act as event listeners provision a read-only 
+instance (\texttt{CrossChannelR}), while any authorized process can connect to the existing queue 
+using a write-only interface (\texttt{CrossChannelW}) to push typed message payloads across process 
+boundaries.
+
+While the Cross-Channel serves as the universal asynchronous signaling mechanism throughout the 
+architecture, its most prominent application is the emulation of hardware interrupts. In a physical 
+microcontroller, peripherals assert hardware interrupt lines to asynchronously signal the execution 
+core. To replicate this behavior, a virtual board utilizes a \texttt{CrossChannelR} as the 
+underlying transport layer for its Virtual Interrupt Controller (VIC). When a virtual peripheral 
+needs to fire an interrupt, it utilizes a \texttt{CrossChannelW} to push a strictly defined 
+\texttt{TriggerMsg} (containing the target interrupt line) directly into the board's queue. 
+Because POSIX message queues are managed directly by the host kernel and operate independently of 
+the execution core's WebAssembly memory space, this generalized IPC mechanism perfectly emulates 
+the thread-safe, non-blocking nature of concurrent hardware interrupt lines.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{cross-channel}
+    \caption{Architecture of the Cross-Channel IPC layer.}
+    \label{fig:cross_channel}
+\end{figure}
+
 
 \input{chapters/3_system/board_deployment}
 \input{chapters/3_system/peripheral_deployment}
