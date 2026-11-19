@@ -23,15 +23,15 @@ orchestrator, every plugin archive strictly contains two elements:
         classification:
 
         \begin{itemize}
-            \item \textbf{Virtual Board:} The shared object contains the compiled execution binary 
+            \item \textbf{Board:} The shared object contains the compiled execution binary 
                 of the target firmware, bundled with the necessary logic to be executed within the 
                 isolated execution core sandbox.
-            \item \textbf{Virtual Peripheral:} The shared object contains the active software logic 
+            \item \textbf{Peripheral:} The shared object contains the active software logic 
                 representing the hardware co-processor. Recalling the architecture defined in 
                 Chapter \ref{ch:conceptual_architecture}, this binary exposes specific \texttt{init} 
                 and \texttt{loop} functions, allowing the orchestrator to spawn it as an active, 
                 concurrent state machine.
-            \item \textbf{Virtual Bus (VBus):} The shared object contains the transport-agnostic 
+            \item \textbf{Bus:} The shared object contains the transport-agnostic 
                 networking logic. Because a VBus operates strictly as a structural initializer rather 
                 than an active processing node, this binary exposes only an \texttt{init} function 
                 utilized to provision the underlying Inter-Process Communication (IPC) channels.
@@ -46,7 +46,7 @@ orchestrator, every plugin archive strictly contains two elements:
         tailored to that specific plugin type.
 \end{enumerate}
 
-\vspace{4em}
+\vspace{1em}
 
 When the user invokes the command to add a package within the simulation script, the 
 orchestrator initiates the ingestion phase. First, the framework extracts the contents of 

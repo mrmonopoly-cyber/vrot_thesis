@@ -24,8 +24,8 @@ categories:
         data buffers or arbitration queues. The orchestrator reads this value (e.g., \texttt{128}) 
         to allocate the secure VBus memory layer, ensuring data exchange never corrupts a 
         connected node's local memory.
-    \item \textbf{\texttt{\%INIT}:} In alignment with the \textit{Lifecycle Independence} 
-        principle defined in section \ref{subsec:virtual_bus}, a bus deployment operates strictly
+    \item \textbf{\texttt{\%INIT}:} In alignment with the \textit{Lifecycle Independence}, 
+        defined in section \ref{subsec:virtual_bus}, a bus deployment operates strictly
         as a structural initializer without a continuous compute loop. This category specifies
         the name of the initialization function exported by the shared object, which the
         orchestrator invokes once to provision the underlying OS-level communication primitives

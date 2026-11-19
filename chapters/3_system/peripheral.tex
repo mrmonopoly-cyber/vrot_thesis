@@ -93,10 +93,12 @@ an autonomous hardware clock domain, its execution model is highly specialized.
 When the orchestrator provisions a peripheral deployment, it spawns the native shared 
 object as a dedicated Operating System process. This allows the peripheral's \texttt{loop} 
 function (e.g., \texttt{main}) to execute as an infinite, non-returning routine in true 
-parallel with the execution core, flawlessly replicating \textit{Hardware Concurrency}. 
+parallel with the execution core, flawlessly replicating \textit{Hardware Concurrency},
+defined in section \ref{subsec:virtual_peripheral}.
 Crucially, this spawned process is assigned to the exact same OS process group as the main 
 virtual board. This architectural grouping directly satisfies the \textit{Lifecycle 
-Synchronization} requirement; by issuing a single POSIX signal to the process group, the 
+Synchronization} requirement, defined in section \ref{subsec:virtual_peripheral}. 
+By issuing a single POSIX signal to the process group, the 
 simulator can instantaneously pause or resume the firmware and all attached peripherals in 
 unison during debugging.
 
