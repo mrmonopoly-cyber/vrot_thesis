@@ -36,28 +36,19 @@ This constraint allows the thesis to demonstrate the runtime architecture, memor
 models, and distributed orchestration mechanics without being blocked by complex compiler engineering.
 
 To present the realization of this Compiled-SIL Proof of Concept, this chapter is structured into 
-five primary sections:
+three sections:
 
 \begin{enumerate}
     \item \textbf{Framework Architecture:} 
         Outlines the software architecture, detailing the orchestrator and the plugin system 
         utilized to package and distribute the simulation components.
 
-    \item \textbf{Virtual Board:} 
-        Details the implementation of the execution core, focusing on the utilization of
-        WebAssembly (Wasm), the WebAssembly Micro Runtime (WAMR) with Ahead-of-Time (AOT)
-        compilation, dynamic x86\_64 hooking, and the custom Virtual Interrupt Controller (VIC).
-
-    \item \textbf{Virtual Peripheral:} 
-        Explains the realization of the hardware co-processors, 
-        showing how the blueprint-deployment model achieves concurrent peripheral execution.
-
-    \item \textbf{Virtual Bus (VBus):} 
-        Describes the implementation of the virtual network topology, 
-        explaining how peripheral deployments and the VBus establish distributed communication.
-
     \item \textbf{Alignment with the Conceptual Model:} 
         Evaluates the implemented architecture, demonstrating how 
         these concrete software choices successfully fulfill the theoretical system 
         reduction model defined in Chapter \ref{ch:conceptual_architecture}.
 \end{enumerate}
+
+The realization of this simulation environment begins with its overarching structural 
+design. The following section details the Framework Architecture, exploring the internal 
+mechanics of the central orchestrator and the standardized plugin ingestion pipeline.

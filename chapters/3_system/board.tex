@@ -3,8 +3,9 @@ The Board plugin serves as the central hub of the simulated node. It encapsulate
 the execution core and defines the overarching hardware topology required by the target 
 firmware \cite{szyperski2002component}. 
 
-\paragraph*{Board Configuration Manifest}
-When the orchestrator ingests a Virtual Board plugin, the parser extracts several critical 
+\vspace{1em}
+
+When the orchestrator ingests a Board plugin, the parser extracts several critical 
 hardware parameters from the \texttt{config.cfg} manifest to prepare the simulation environment. 
 A complete board manifest defines the following infrastructural categories:
 
@@ -35,7 +36,7 @@ A complete board manifest defines the following infrastructural categories:
 \end{itemize}
 
 Here an example of \texttt{config.cfg} for a Board plugin:
-\begin{lstlisting}[style=cfgstyle, caption={Standard Virtual Board configuration manifest (\texttt{.cfg})}, label={lst:board_config}]
+\begin{lstlisting}[style=cfgstyle, caption={Standard Board configuration manifest (\texttt{.cfg})}, label={lst:board_config}]
 #type of the pkg
 %PKG_TYPE
 Board
