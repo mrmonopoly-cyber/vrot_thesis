@@ -13,58 +13,64 @@ A complete board manifest defines the following infrastructural categories:
     \item \textbf{\texttt{\%PKG\_TYPE}:} As established, this mandatory category must 
         strictly contain the value \texttt{Board}, directing the orchestrator to parse 
         the remainder of the file according to board-specific topological rules.
-    \item \textbf{\texttt{\%NAME} and \texttt{\%MAIN\_ENTRY}:} These categories assign a 
-        unique identifier to the board (e.g., \texttt{Power}) and explicitly declare the 
-        entry point function of the compiled firmware (e.g., \texttt{main}). This allows the 
+    \item \textbf{\texttt{\%NAME} and \texttt{\%ENTRIES}:} These categories assign a 
+        unique identifier to the board (e.g., \texttt{power\_board}) and explicitly declare the 
+        entry point functions of the compiled firmware (e.g., \texttt{board\_main}). This allows the 
         orchestrator to locate and invoke the correct starting symbol within the shared object.
-    \item \textbf{\texttt{\%IRQS}:} To instantiate the Virtual Interrupt Controller (VIC) 
-        described in Section \ref{subsec:execution_core}, the orchestrator must know the 
-        exact number of interrupt lines supported by the target microcontroller. This category 
-        declares that integer limit (e.g., \texttt{5}), allowing the runtime to allocate the 
-        appropriate pending queues and prioritization masks.
-    \item \textbf{\texttt{\%PERIPHERAL}:} This category defines the board's hardware 
+    \item \textbf{\texttt{\%IRQ\_HANDLERS}:} To instantiate the Virtual Interrupt Controller (VIC) 
+        described in Section \ref{subsec:execution_core}, the orchestrator must know how to trigger 
+        the firmware's Interrupt Service Routines (ISRs). This category explicitly lists the exported 
+        ISR symbols (e.g., \texttt{SysTick\_Handler}), allowing the runtime to dynamically inject 
+        asynchronous hardware interrupts directly into the execution flow.
+    \item \textbf{\texttt{\%MEM\_SIZE}:} This category defines the total size of the linear memory 
+        space allocated for the simulated board. By declaring this value (e.g., \texttt{4 GB}), the 
+        orchestrator determines the exact footprint required to instantiate the WebAssembly execution 
+        environment and properly sandbox the target firmware.
+    \item \textbf{\texttt{\%PERIPHERALS}:} This category defines the board's hardware 
         co-processors. It acts as a dependency list, mapping local internal names 
-        (e.g., \texttt{Clock}) to specific Peripheral plugin types (e.g., \texttt{RTC\_Timer}). 
+        (e.g., \texttt{SysTimer}) to specific Peripheral plugin blueprints (e.g., \texttt{rtc\_timer}). 
         The orchestrator uses this list to verify that all required peripheral blueprints 
         have been loaded into memory.
-    \item \textbf{\texttt{\%IRQ\_LINK}:} This category governs the asynchronous hardware 
+    \item \textbf{\texttt{\%PERIPHERALS\_IRQ\_LINKS}:} This category governs the asynchronous hardware 
         wiring. It defines how the interrupt output lines of the instantiated peripherals route 
         to the input lines of the board's VIC. By parsing mappings such as 
-        \texttt{Serial = 0:0} (routing interrupt line 0 of the Serial peripheral to input line 
+        \texttt{SysTimer = 0:0} (routing interrupt line 0 of the Timer peripheral to input line 
         0 of the board), the orchestrator dynamically constructs the event-driven signal 
         pathways before the process is spawned.
 \end{itemize}
 
-Here an example of \texttt{config.cfg} for a Board plugin:
+Here is an example of a \texttt{config.cfg} for a Board plugin:
 \begin{lstlisting}[style=cfgstyle, caption={Standard Board configuration manifest (\texttt{.cfg})}, label={lst:board_config}]
-#type of the pkg
+# Type of the pkg
 %PKG_TYPE
 Board
 
 # Name of the board
 %NAME
-Power
+power_board
 
-#Main entry function of board
-%MAIN_ENTRY
-main
+# Main entry function of board
+%ENTRIES
+board_main
 
-# Number of Interrupts line of the board
-%IRQS
-5
+# Firmware ISR symbols for the Virtual Interrupt Controller
+%IRQ_HANDLERS
+SysTick_Handler
+HAL_IncTick
 
-# [local Name] = [Peripheral type name, type has to exist in the simulator memory]
-%PERIPHERAL
-Clock = RTC_Timer
-Serial = UART
-Bus = CAN
+# Total size of the board's memory
+%MEM_SIZE
+4 GB
 
-# Periphera-Board Link of the interrupts
-# [Peripheral local name] = [interrupt line of Peripheral] : input interrupt line of board]
-%IRQ_LINK
-Serial = 0:0
-Bus = 1:3
-Clock = 0:4
+# [Local Name] = [Peripheral Blueprint Name]
+%PERIPHERALS
+SysTimer = rtc_timer
+UartStar4 = uart_star4
+
+# Peripheral to Board IRQ routing
+# [Local Name] = [Peripheral IRQ] : [Board IRQ]
+%PERIPHERALS_IRQ_LINKS
+SysTimer = 0:0
 \end{lstlisting}
 
 \vspace{1em}
