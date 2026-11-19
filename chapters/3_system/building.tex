@@ -1,1 +1,31 @@
 \section{Simulation Building}\label{sec:simulation_building}
+
+Following the successful ingestion of the plugin archives, the orchestrator holds a 
+stateless repository of blueprints in memory. The next phase in the simulation lifecycle 
+is Simulation Building. During this phase, the user commands the orchestrator to translate 
+these static blueprints into active, stateful deployments, constructing the foundational 
+infrastructure of the distributed system. 
+
+It is important to note that this building phase focuses strictly on localized node 
+instantiation. The orchestrator isolates its operations to deploying individual virtual 
+boards and satisfying their internal hardware dependencies, deliberately deferring the 
+macroscopic network routing to the subsequent linking phase. 
+
+To detail the internal operating system mechanics and orchestration strategies utilized 
+to construct these isolated compute nodes, this section is divided into two sequential 
+parts:
+
+\begin{enumerate}
+    \item \textbf{Board Deployment:} Details the instantiation of the central execution 
+        core, exploring how the orchestrator allocates the virtual memory sandbox, 
+        spawns the target firmware within the WebAssembly Micro Runtime (WAMR), 
+        establishes the foundational OS process group, and define the Virtual Interrupt Controller
+        implementation.
+    \item \textbf{Peripheral Deployment:} Details the instantiation of the hardware 
+        co-processors, explaining how the orchestrator spawns native peripheral processes, 
+        injects the required memory pointers, and securely wires them to the board's 
+        execution core.
+\end{enumerate}
+
+\input{chapters/3_system/board_deployment}
+\input{chapters/3_system/peripheral_deployment}
