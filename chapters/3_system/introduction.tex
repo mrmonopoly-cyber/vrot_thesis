@@ -36,45 +36,18 @@ This constraint allows the thesis to demonstrate the runtime architecture, memor
 models, and distributed orchestration mechanics without being blocked by complex compiler engineering.
 
 \paragraph*{Programmatic Orchestration and Chapter Structure}
-Before detailing the internal operating system mechanics of the execution core and virtual 
-components, it is necessary to establish how the simulation is constructed and controlled. 
 The Compiled-SIL framework is not designed as a monolithic desktop application; rather, 
 it is exposed as a programmatic software library. The intended use of the framework requires 
-the developer to author a host application (a simulation script) that imports this orchestrator API.
+the developer to author a host application (a simulation script) that imports this orchestrator API 
+to programmatically construct, link, and control the distributed environment.
 
-By exposing the orchestrator as a programmatic library, the framework provides a 
-flexible, scriptable environment capable of modeling dynamic hardware interactions. To execute 
-these user-defined commands, the internal architecture of the orchestrator must manage the 
-unpacking of plugin archives, the dynamic loading of shared objects, and the strict lifecycle 
-management of the operating system processes. 
+To comprehensively detail how this orchestrator translates API commands into active operating 
+system constructs, this chapter adopts a top-down structural approach. Specifically, the 
+remainder of this chapter is organized as follows:
 
-The lifecycle of a simulation, and the structure of this chapter, is entirely governed by the 
-orchestrator API across four distinct phases:
-
-\begin{enumerate}
-    \item \textbf{Plugin Ingestion:} The orchestrator exposes an API allowing the user to 
-        dynamically read and parse the standardized plugin archives. This phase extracts 
-        the manifests and shared objects, storing them in memory as reusable blueprints 
-        for later use.
-    \item \textbf{Simulation Building:} The user constructs the foundational infrastructure 
-        of the simulation. This phase focuses strictly on localized node instantiation, 
-        deploying the virtual boards and spawning the specific virtual peripherals required 
-        by each board. At this stage, no external macroscopic network is established.
-    \item \textbf{Simulation Linking:} With the isolated nodes constructed, the user establishes 
-        the distributed topology. This phase involves deploying the Virtual Buses
-        and explicitly linking them to their respective virtual boards, creating the inter-node 
-        communication pathways.
-    \item \textbf{Simulation Running:} The user takes control of the temporal execution flow. 
-        The orchestrator actively runs the simulation, facilitating programmatic suspend and 
-        resume, and allowing for direct host-level state introspection of the executing 
-        nodes.
-    \item \textbf{Simulator Validity:} Evaluates the implemented Proof of Concept against the 
-        theoretical model defined in Chapter \ref{ch:conceptual_architecture}, 
-        verifying that the concrete software choices successfully fulfill all established requirements.
-\end{enumerate}
-
-The realization of this software-defined distributed system begins with the acquisition 
-of its fundamental building blocks. The following section, \textit{Plugin Ingestion}, 
-details how these plugins are structurally composed. It explains the mechanics of how 
-the simulator reads and parses these standardized archives, storing their configuration 
-manifests and shared objects in memory as reusable blueprints for the subsequent building phase.
+\begin{itemize}
+    \item \textbf{Plugin Structure (Section \ref{sec:plugin_structure}):} Establishes the 
+        foundation of the framework's modularity, detailing the structural anatomy, configuration 
+        manifests, and shared object requirements for each of the three foundational components 
+        (Bus, Peripheral, and Board).
+\end{itemize}

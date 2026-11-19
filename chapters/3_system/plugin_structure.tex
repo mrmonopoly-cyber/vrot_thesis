@@ -1,0 +1,75 @@
+\section{Plugin Structure}\label{sec:plugin_structure}
+To execute the user-defined simulation script, the framework relies entirely on a modular 
+architecture. The foundation of this system rests on the standardization of its components: 
+every major architectural node, whether a Board, a Peripheral, or a Bus, is authored, 
+packaged, and distributed as a discrete plugin archive. 
+
+This section details the structural anatomy of these plugins, defining how they are composed 
+and how their configuration metadata is formatted to ensure uniform compatibility with the 
+central orchestrator.
+
+\vspace{1em}
+
+Regardless of its specific macroscopic role within the distributed topology, every modular 
+component is packaged as a standardized archive. To satisfy the framework's architectural 
+contract, every plugin archive strictly contains two elements:
+
+\begin{enumerate}
+    \item \textbf{Shared Object (\texttt{lib.so}):}\\
+        The shared object encapsulates the active executable binary of the component. The specific 
+        entry points and execution behavior exposed by this binary depend entirely on the plugin's 
+        classification:
+
+        \begin{itemize}
+            \item \textbf{Board:} The shared object contains the compiled execution binary 
+                of the target firmware, bundled with the necessary metadata to be executed within the 
+                isolated execution core sandbox.
+            \item \textbf{Peripheral:} The shared object contains the active software logic 
+                representing the hardware co-processor. Recalling the architecture defined in 
+                Chapter \ref{ch:conceptual_architecture}, this binary exposes specific \texttt{init} 
+                and \texttt{loop} functions, allowing it to act as an autonomous, concurrent state machine.
+            \item \textbf{Bus:} The shared object contains the transport-agnostic 
+                networking logic. Because a VBus operates strictly as a structural initializer rather 
+                than an active processing node, this binary exposes only an \texttt{init} function 
+                utilized to provision the underlying Inter-Process Communication (IPC) channels.
+        \end{itemize}
+
+    \item \textbf{Configuration Manifest (\texttt{config.cfg}):}\\
+        This manifest provides the metadata required to identify the plugin's type and details 
+        the specific infrastructural characteristics, memory footprints, and topological dependencies 
+        required by the compiled shared object.
+\end{enumerate}
+
+\vspace{1em}
+
+To minimize computational overhead and dependency bloat during initialization, the framework 
+avoids heavy data serialization formats (such as JSON or XML). Instead, the \texttt{config.cfg} 
+manifest is authored using a lightweight, custom text-based syntax. The internal structure of 
+this file follows a strict, category-based format:
+
+\begin{itemize}
+    \item \textbf{Comments:} Any line beginning with a \texttt{\#} symbol is treated as a 
+        comment and is ignored during parsing.
+    \item \textbf{Category Headers:} The configuration is divided into distinct sections. A 
+        new category is declared with a line starting with the \texttt{\%} symbol 
+        (e.g., \texttt{\%PKG\_TYPE} or \texttt{\%MEM\_SIZE}).
+    \item \textbf{Category Elements:} All subsequent lines following a category header define 
+        the elements belonging to that category. A category may contain zero, one, or multiple 
+        elements depending on the infrastructural requirements being declared.
+\end{itemize}
+
+Crucially, every manifest must include a \texttt{\%PKG\_TYPE} category containing exactly 
+one exclusive value. This dictates the immutable architectural classification of the plugin. 
+The valid values for this category are strictly defined as \texttt{Board}, \texttt{Peripheral}, 
+or \texttt{Bus}, ensuring a plugin cannot possess overlapping topological roles.
+
+With the standard archive anatomy and configuration syntax established, the orchestrator 
+must process each component according to its specific architectural role. To reflect the 
+top-down design of the simulated environment, the following subsections detail the 
+specific configuration parameters and structural requirements for each plugin type 
+in descending hierarchical order: beginning with the central Board, proceeding to the 
+intermediary Peripherals, and concluding with the macroscopic Bus transport layer.
+
+\input{chapters/3_system/board}
+\input{chapters/3_system/peripheral}
+\input{chapters/3_system/bus}
