@@ -6,22 +6,22 @@ engineering methodologies, technologies, and operating system primitives utilize
 execution core, the virtual peripherals, and the virtual bus (VBus).
 
 The implementation of this framework is engineered primarily in the \textbf{Rust} systems 
-programming language and targets an \textbf{amd64 Linux} host environment, hereafter referred to as Linux. 
+programming language and targets an \textbf{amd64 Linux} host environment, hereafter referred to as 
+Linux. 
 By targeting Linux, the framework extensively leverages native POSIX constructs,
-specifically POSIX shared memory, process groups, and 
-inter-process signals, to enforce the isolation, memory sharing, and orchestration mandates 
-defined in the system reduction model.
+specifically POSIX shared memory, process groups, and inter-process signals, to enforce the isolation, 
+memory sharing, and orchestration mandates defined in the system reduction model.
 
 At a high level, this implementation realizes the modularity of the framework through a strict 
-plugin-based architecture. Every major conceptual component, whether a Virtual Board, a Virtual 
-Peripheral, or a Virtual Bus, is packaged and distributed as a standardized plugin archive.
-Each archive encapsulates a configuration manifest 
-defining the component's infrastructural requirements, alongside a compiled Shared Object 
-containing its active execution logic.
+plugin-based architecture. Every major conceptual component, whether a Board, a Peripheral, or a Bus, 
+is packaged and distributed as a standardized plugin archive.
+Each archive encapsulates a configuration manifest defining the component's infrastructural 
+requirements, alongside a compiled Shared Object containing its active execution logic.
 This standardized plugin topology allows the central orchestrator to dynamically construct and link 
 the distributed simulation environment entirely at runtime.
 
-\paragraph*{Implementation Scope and Toolchain Constraints}
+\vspace{1em}
+
 To implement the universal execution core, the framework utilizes the LLVM compiler infrastructure 
 to process C and C++ bare-metal sources. As defined in Section \ref{subsec:execution_core}, 
 target-specific compiler extensions and missing hardware linker symbols are successfully neutralized 
@@ -30,25 +30,48 @@ during the build phase via header injection and stub generation.
 However, the full neutralization of inline assembly requires developing a custom fork 
 of the LLVM compiler front-end to intercept target-specific instructions.
 The development of a custom compiler front-end falls outside the scope of this thesis.
-Consequently, for the purposes of this POC implementation, 
-problematic inline assembly instructions within the target firmware have been manually commented out. 
+Consequently, for the purposes of this POC implementation, problematic inline assembly 
+instructions within the target firmware have been manually commented out. 
 This constraint allows the thesis to demonstrate the runtime architecture, memory 
 models, and distributed orchestration mechanics without being blocked by complex compiler engineering.
 
-To present the realization of this Compiled-SIL Proof of Concept, this chapter is structured into 
-three sections:
+\paragraph*{Programmatic Orchestration and Chapter Structure}
+Before detailing the internal operating system mechanics of the execution core and virtual 
+components, it is necessary to establish how the simulation is constructed and controlled. 
+The Compiled-SIL framework is not designed as a monolithic desktop application; rather, 
+it is exposed as a programmatic software library. The intended use of the framework requires 
+the developer to author a host application (a simulation script) that imports this orchestrator API.
+
+By exposing the orchestrator as a programmatic library, the framework provides a 
+flexible, scriptable environment capable of modeling dynamic hardware interactions. To execute 
+these user-defined commands, the internal architecture of the orchestrator must manage the 
+unpacking of plugin archives, the dynamic loading of shared objects, and the strict lifecycle 
+management of the operating system processes. 
+
+The lifecycle of a simulation—and the structure of this chapter—is entirely governed by the 
+orchestrator API across four distinct phases:
 
 \begin{enumerate}
-    \item \textbf{Framework Architecture:} 
-        Outlines the software architecture, detailing the orchestrator and the plugin system 
-        utilized to package and distribute the simulation components.
-
-    \item \textbf{Alignment with the Conceptual Model:} 
-        Evaluates the implemented architecture, demonstrating how 
-        these concrete software choices successfully fulfill the theoretical system 
-        reduction model defined in Chapter \ref{ch:conceptual_architecture}.
+    \item \textbf{Plugin Ingestion:} The orchestrator exposes an API allowing the user to 
+        dynamically read and parse the standardized plugin archives. This phase extracts 
+        the manifests and shared objects, storing them in memory as reusable blueprints 
+        for later use.
+    \item \textbf{Simulation Building:} The user constructs the foundational infrastructure 
+        of the simulation. This phase focuses strictly on localized node instantiation, 
+        deploying the virtual boards and spawning the specific virtual peripherals required 
+        by each board. At this stage, no external macroscopic network is established.
+    \item \textbf{Simulation Linking:} With the isolated nodes constructed, the user establishes 
+        the distributed topology. This phase involves deploying the Virtual Buses
+        and explicitly linking them to their respective virtual boards, creating the inter-node 
+        communication pathways.
+    \item \textbf{Simulation Running:} The user takes control of the temporal execution flow. 
+        The orchestrator actively runs the simulation, facilitating programmatic suspend and 
+        resume, and allowing for direct host-level state introspection of the executing 
+        nodes.
 \end{enumerate}
 
-The realization of this simulation environment begins with its overarching structural 
-design. The following section details the Framework Architecture, exploring the internal 
-mechanics of the central orchestrator and the standardized plugin ingestion pipeline.
+The realization of this software-defined distributed system begins with the acquisition 
+of its fundamental building blocks. The following section, \textit{Plugin Ingestion}, 
+details how these plugins are structurally composed. It explains the mechanics of how 
+the simulator reads and parses these standardized archives, storing their configuration 
+manifests and shared objects in memory as reusable blueprints for the subsequent building phase.
