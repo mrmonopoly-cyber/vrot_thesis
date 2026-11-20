@@ -43,8 +43,6 @@ The core is structurally divided into the following two threads:
 
 \centerimage{execution_core}{General Scheme of the execution core}
 
-\paragraph*{WAMR Configuration and Shared Memory Injection: \\}
-
 Within the Execution Core's main thread, the primary initialization task is configuring the 
 WebAssembly Micro Runtime (WAMR) sandbox. However, establishing this execution environment exposes 
 a critical architectural conflict regarding memory ownership and inter-process visibility.
@@ -88,3 +86,75 @@ By selectively hijacking the linear memory allocation, the framework successfull
 into using a globally shared memory space as its strict execution sandbox. This guarantees that 
 the firmware remains confined within WAMR's boundaries, while seamlessly allowing isolated 
 Peripheral processes to map, read, and write directly to that exact same memory block.
+
+\centerimage{wamr_linear_memory}{General Scheme Wamr allocation hijacking}
+
+\newpage
+
+\paragraph*{Virtual Interrupt Controller (VIC) and POSIX Preemption: \\}
+
+While the firmware executes synchronously within the WAMR sandbox, the Execution Core must
+simultaneously handle asynchronous hardware interrupts emitted by attached Virtual Peripherals.
+This event chain begins with the IRQ Channel Reader Thread, which performs blocking reads on a
+dedicated Inter-Process Communication (IPC) channel. When a peripheral fires an interrupt, the
+reader thread extracts the payload (the specific IRQ line number) and forwards the request directly
+to the internal Virtual Interrupt Controller (VIC) runtime.
+
+Replicating a microcontroller's Nested Vectored Interrupt Controller (NVIC) in software
+traditionally requires cycle-accurate instruction stepping, manually halting the virtual CPU,
+pushing registers to the stack, and hijacking the program counter to jump to an Interrupt Service
+Routine (ISR). However, because the framework relies on Ahead-of-Time (AOT) compiled machine code
+rather than an interpreter, cycle-level instruction manipulation is computationally prohibitive
+and practically impossible without modifying the host kernel.
+
+To bypass this limitation and maintain near-native execution speeds, the framework makes a
+deliberate architectural design choice: it maps microcontroller hardware interrupts directly
+to host OS POSIX thread preemption. 
+
+Instead of forcing ISRs to execute on the main firmware thread, the VIC dynamically manages a
+pool of dedicated ISR worker threads. Each worker is spawned as a standard POSIX thread and is
+equipped with its own isolated WAMR execution environment (\texttt{wasm\_exec\_env\_t}).
+The memory footprint of this thread pool is managed dynamically using a custom chunk-based dynamic
+array structure (referred to internally as a \texttt{span}), allowing the VIC to scale the number
+of active workers on demand.
+
+The lifecycle and priority of these interrupts are managed by a central Dispatcher operating
+within the VIC. The architecture relies on high-level, efficient data structures to evaluate
+execution states:
+\begin{itemize}
+    \item \textbf{SPSCQ (Single-Producer / Single-Consumer Queue):}
+        The forwarded IRQ requests from the IPC reader thread are pushed into an atomic,
+        lock-free queue. This ensures that the asynchronous reception of hardware signals never
+        blocks or creates race conditions with the Dispatcher's evaluation loop.
+    \item \textbf{MinHeap Priority Queue:}
+        To accurately emulate interrupt nesting and priorities, the Dispatcher evaluates incoming
+        requests against a MinHeap. If multiple interrupts arrive simultaneously, or if a new
+        interrupt arrives while another is executing, the MinHeap guarantees that the ISR with
+        the highest hardware priority is always serviced first.
+\end{itemize}
+
+When the Dispatcher determines that an incoming interrupt has a higher priority than the currently
+executing code (whether that is the main \texttt{while(1)} loop or a lower-priority ISR), it
+orchestrates a context switch at the operating system level using standard POSIX signals
+(specifically \texttt{SIGPOLL} to suspend and \texttt{SIGCONT} to resume).
+
+Specifically, when the Dispatcher fires the suspend signal, the target thread's execution is
+immediately interrupted by the host Linux scheduler, transferring control to a custom POSIX signal
+handler. Inside this handler, the thread invokes the glibc \texttt{sigsuspend} function to freeze
+itself. 
+
+Utilizing \texttt{sigsuspend} is a critical architectural necessity: it is strictly
+async-signal-safe, guaranteeing that the thread can safely halt its own execution from within the
+interrupt context without risking deadlocks or corrupting the C standard library's internal state.
+Furthermore, because the Dispatcher strictly manages the scheduling logic, ensuring that exactly
+one thread (either the main firmware or a single ISR worker) is actively executing Wasm code at
+any given time while all others are safely parked in a \texttt{sigsuspend} state, this preemption
+mechanism remains entirely free of race conditions and concurrency hazards.
+
+Once the target thread is successfully frozen, the Dispatcher wakes up an idle worker thread from
+the \texttt{span} pool, assigns it the correct ISR function pointer from the Wasm module, and
+allows it to execute. When the ISR finishes and the worker thread returns to its own suspended
+state, the Dispatcher safely signals the originally preempted thread to resume execution exactly
+where it was interrupted.
+
+\centerimage{vic}{VIC Scheme}
