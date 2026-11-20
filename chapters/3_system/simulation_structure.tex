@@ -53,8 +53,35 @@ software-defined distributed system.
     \label{fig:vrot_scheme}
 \end{figure}
 
+To understand how this distributed architecture functions in practice, the analysis must begin 
+at the foundational computational unit of the Virtual Board. The following subsection details 
+the \textbf{Execution Core}, exploring how it safely isolates the unmodified target firmware 
+within a host OS process, manages hardware concurrency, and establishes the execution environment 
+required to anchor the surrounding virtual peripherals.
 
 \includeSectionThird{execution_core}
 \includeSectionThird{pe_interface}
 \includeSectionThird{virtual_peripheral}
 \includeSectionThird{virtual_bus}
+
+
+\vspace{1em}
+
+The runtime architecture of the simulation framework relies on the orchestrated integration of
+these distinct computational and infrastructural layers. By decomposing the monolithic execution
+of embedded firmware into a distributed, multi-process topology, the framework achieves a
+high-fidelity representation of a physical cyber-physical system.
+
+Within each Virtual Board, the \textbf{Execution Core} provides the foundational sandbox and
+asynchronous reactivity for the unmodified bare-metal application. It relies on the
+\textbf{Internal Software Interface} (\texttt{VrotPE}) to securely expose its linear memory space
+and interrupt vectors to the surrounding \textbf{Virtual Peripherals}. These peripherals, operating
+as autonomous stateful deployments, leverage this strict C-ABI boundary to emulate the true
+hardware concurrency of silicon co-processors, silently mutating memory buffers and triggering
+asynchronous preemption without requiring cycle-accurate CPU interpretation.
+
+To elevate these isolated boards into a cohesive distributed network, the \textbf{Virtual Bus}
+establishes a resilient, transport-agnostic IPC backbone. By dynamically injecting routing vtables
+directly into the peripheral processes, the framework bridges isolated memory silos and translates
+local hardware events into macroscopic network traffic, all while maintaining strict lifecycle
+independence between nodes.
