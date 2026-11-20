@@ -1,0 +1,66 @@
+\subsection{Virtual Bus}\label{subsec:virtual_bus_runtime}
+
+With the internal architecture of individual virtual nodes established, encompassing both the 
+Execution Core and its associated Virtual Peripherals, the simulation framework must address the 
+macroscopic topology of the distributed system. In cyber-physical systems, microcontrollers 
+do not operate in isolation; they continuously exchange data and synchronize state over shared 
+physical networking mediums (such as CAN, LIN, SPI, or UART).
+
+To accurately replicate this physical network within a software-defined distributed system, the 
+architecture relies on the Virtual Bus (VBus). Operating as a globally owned, dynamically 
+allocated transport layer orchestrated directly by the central orchestrator, the VBus bridges 
+the independent virtual nodes. Like the peripheral, it utilizes a plugin-based 
+blueprint-deployment architecture to translate stateless configuration manifests into active 
+runtime infrastructure.
+
+By decoupling the transport layer from the computational nodes and leveraging a standardized 
+C-ABI, the Virtual Bus directly resolves the macroscopic challenges defined in Chapter 2:
+
+\begin{itemize}
+    \item \textbf{Topological Validation and Enforcement:}
+        To ensure the software-defined network faithfully mirrors physical hardware topologies, 
+        the VBus actively enforces architectural constraints during instantiation. By utilizing 
+        internal atomic connection counters mapped to the blueprint's defined limits (e.g., 
+        restricting a Point-to-Point UART bus to exactly two endpoints), the VBus actively 
+        rejects invalid attachments during the simulation setup phase, preventing physically 
+        impossible network configurations.
+
+    \item \textbf{Lifecycle Independence and Resilience:}
+        A physical communication bus is an independent electrical medium; if a single 
+        microcontroller is reset or suspended during debugging, the bus itself continues to 
+        function for other attached nodes. The VBus replicates this resilience by decoupling 
+        its infrastructural complexity from the active computing nodes. During its initialization 
+        phase, the VBus deployment provisions the underlying OS-level communication primitives 
+        (such as Unix Domain Sockets or Host-level TCP/IP). While a VBus may spawn its own 
+        background threads to manage complex routing or protocol-specific logic, it operates 
+        independently of any specific virtual board's process group. Consequently, individual 
+        virtual nodes can halt, sleep, or reboot without tearing down or stalling the 
+        overarching network topology.
+
+    \item \textbf{Inter-Node Isolation via Shared Memory Interfaces:}
+        By design, the virtual board architecture strictly encapsulates each Execution Core and 
+        its peripherals within independent, isolated OS process groups. To bridge these isolated 
+        silos without violating memory protections, the VBus deployment allocates a dedicated 
+        POSIX shared memory block to house its internal state and its standardized C-ABI 
+        interface (\texttt{VrotBusVtable}). This shared memory allocation guarantees that the 
+        interface, and the underlying socket file descriptors or transport states it manages, is 
+        globally accessible across isolated process boundaries. The virtual boards can therefore 
+        communicate securely through this shared medium without ever directly accessing each 
+        other's private memory spaces.
+
+    \item \textbf{Distributed IPC Modeling (Dynamic Interface Provisioning):}
+        To faithfully represent the physical distributivity of the embedded system, the VBus 
+        abstracts the host's underlying Inter-Process Communication (IPC) routing topology away 
+        from the peripheral logic. When a peripheral process connects to the network, the 
+        orchestrator dynamically injects the globally accessible \texttt{VrotBusVtable} directly 
+        into the peripheral's \texttt{VrotPE} interface. This acts as a generic "virtual cable" 
+        providing standardized \texttt{read\_f} and \texttt{write\_f} function pointers. The 
+        peripheral simply executes these pointers to broadcast or receive payloads, remaining 
+        entirely agnostic to whether the data is physically routed via Unix sockets, shared 
+        memory ring buffers, or remote network endpoints.
+\end{itemize}
+
+Through this encapsulated transport architecture, the Virtual Bus completes the simulation 
+framework. It establishes a high-throughput, dynamically provisioned IPC backbone that enables 
+independent virtual boards to communicate efficiently, fully realizing the software-defined 
+distributed embedded system.
