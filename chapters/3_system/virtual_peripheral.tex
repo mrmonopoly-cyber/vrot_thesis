@@ -1,2 +1,114 @@
-\subsection{Virtual Peripheral}\label{subsec:system_virtual_peripheral}
+\subsection{Virtual Peripheral}\label{subsec:virtual_peripheral_runtime}
 
+At the opposite end of the Internal Software Interface resides the active Virtual Peripheral. 
+As established in Section \ref{subsec:peripheral_plugin}, the Peripheral plugin defines a 
+stateless blueprint via its \texttt{config.cfg} manifest. During simulation runtime, the 
+framework utilizes this blueprint to instantiate one or more stateful deployments: autonomous, 
+software-defined co-processors operating within their own isolated Linux processes.
+
+By employing this blueprint-deployment architecture and wiring it through the \texttt{VrotPE} 
+C-ABI boundary, the virtual peripheral directly resolves the fundamental hardware replication 
+challenges defined in Chapter \ref{ch:conceptual_architecture}. 
+
+Because these deployments are structurally decoupled from the Execution Core, they act as 
+independent software applications running concurrently alongside the firmware sandbox. Their 
+sole mechanism for interacting with the simulated microcontroller is the \texttt{VrotPE} 
+C-ABI boundary (\texttt{hw\_interface}). By consuming this standardized interface, the 
+peripheral abstracts its complex OS-level logic away from the Execution Core, bridging the 
+stateless blueprint requirements with active runtime behavior.
+
+\vspace{1em}
+
+The runtime lifecycle of a Virtual Peripheral deployment strictly follows the bipartite 
+structure defined in its manifest. By instantiating stateful processes from stateless 
+blueprints, the architecture inherently solves \textbf{Multiplicity and Instantiation}, 
+ensuring multiple identical peripherals (e.g., multiple UART channels) can be spawned 
+simultaneously without memory collisions:
+
+\begin{itemize}
+    \item \textbf{State Initialization (\texttt{\%INIT}):} Before the peripheral process 
+        begins execution, the orchestrator allocates a completely isolated POSIX shared 
+        memory block sized exactly to the footprint declared in \texttt{\%REQUIRED\_MEM}. 
+        The orchestrator then injects a pointer to this state memory (\texttt{p\_self}) 
+        and a pointer to the instantiated \texttt{VrotPE} interface into the peripheral's 
+        initialization function (the symbol mapped by \texttt{\%INIT}, typically \texttt{pe\_init}). 
+        During this phase, the peripheral configures its internal data structures and 
+        registers its asynchronous callbacks (Traps) with the interface.
+    \item \textbf{Autonomous Execution (\texttt{\%LOOP}):} Once initialized, the orchestrator 
+        spawns a dedicated OS process and invokes the peripheral's main execution loop 
+        (the symbol mapped by \texttt{\%LOOP}, typically \texttt{pe\_main}). Operating as an 
+        infinite, non-returning routine, this function solves \textbf{Hardware Concurrency} 
+        by running in true parallel with the CPU, typically spawning concurrent POSIX threads 
+        (e.g., dedicated threads for receiving and transmitting data) and utilizing condition 
+        variables to manage its state asynchronously. Furthermore, to guarantee 
+        \textbf{Lifecycle Synchronization}, the orchestrator assigns the peripheral's process 
+        to the exact same OS Process Group (PGID) as the Execution Core. This allows the 
+        simulator to instantly freeze or resume both the CPU and all peripheral clocks 
+        simultaneously by issuing a single \texttt{SIGSTOP} or \texttt{SIGCONT} to the 
+        process group, ensuring strict state preservation during debugging.
+\end{itemize}
+
+\vspace{1em}
+
+The functional logic of an active Virtual Peripheral is defined by how it leverages the 
+\texttt{VrotPE} interface to emulate physical hardware interactions. This runtime behavior 
+is directly mapped from the plugin's blueprint:
+
+\begin{enumerate}
+    \item \textbf{Shared Memory Access via Manifest Pointers:} 
+        Physical peripherals utilize Direct Memory Access (DMA) to manipulate RAM independently. 
+        In the virtual environment, this is achieved via the \texttt{VrotPE} memory table. The 
+        variables declared in the manifest (\texttt{\%INPUT\_VAR}, \texttt{\%OUTPUT\_VAR}, 
+        \texttt{\%INOUT\_VAR}) are dynamically resolved into raw pointers mapping directly into 
+        the firmware's WAMR linear memory sandbox. For example, a Virtual UART deployment extracts 
+        a read-only pointer to the firmware's transmission buffer and a write-only pointer to its 
+        reception buffer. This zero-copy architecture allows the peripheral process to silently 
+        mutate the simulated hardware buffers exactly as a physical silicon controller would, 
+        securely resolving cross-process memory access.
+
+    \item \textbf{Software-to-Hardware Actuation (Traps):}
+        Hardware peripherals sit idle until commanded by the CPU (e.g., writing to a control 
+        register to "Start Transmission"). To emulate this reactivity and replace inert 
+        Memory-Mapped I/O, the Virtual Peripheral utilizes POSIX condition variables to sleep. 
+        During the \texttt{pe\_init} phase, the peripheral registers a specific C function 
+        pointer (a Trap) with the \texttt{VrotPE}. When the firmware executing in the core 
+        writes to the mapped control register, the Execution Core fires a \texttt{TriggerMsg} 
+        over IPC. The \texttt{VrotPE} Trap channel receives this, invokes the registered callback, 
+        and unlocks the peripheral's condition variable, instantly waking the sleeping thread 
+        to process the data buffer. This establishes a synchronous execution trigger from the 
+        unmodified firmware to the independent peripheral.
+
+    \item \textbf{Asynchronous Signaling and Interrupt Generation:}
+        Once the peripheral completes a task (such as receiving a payload), it must alert the 
+        firmware. The peripheral utilizes the interrupt triggers exposed by the \texttt{VrotPE}, 
+        which correspond strictly to the number of lines declared by the \texttt{\%N\_OUT\_INT} 
+        manifest parameter. Invoking a trigger injects an \texttt{IRQMsg} across the boundary, 
+        commanding the Execution Core's Virtual Interrupt Controller (VIC) to preempt the WAMR 
+        sandbox and execute the appropriate Interrupt Service Routine (ISR). This fully restores 
+        the event-driven control flow of the bare-metal application.
+\end{enumerate}
+
+\vspace{1em}
+
+Beyond interacting with the local firmware, the active Virtual Peripheral deployment serves as 
+the physical MAC/PHY layer of the simulated board. By extracting the Virtual Bus (\texttt{VrotBusVtable}) 
+pointer from the \texttt{VrotPE} (which the orchestrator resolves based on the peripheral's 
+\texttt{\%BUS} manifest dependency), the peripheral bridges the local memory sandbox with the 
+macroscopic network. 
+
+When another simulated board sends data across the overarching transport layer, the peripheral 
+reads the incoming bytes via the \texttt{read\_f} function of the bus vtable. It then writes 
+this payload directly into the firmware's memory buffer via the zero-copy pointer and fires 
+a hardware interrupt to alert the sandbox. Through this architecture, the Virtual Peripheral 
+seamlessly translates macroscopic network traffic into localized memory mutations and interrupt 
+signals, completing the simulation's distributed event chain.
+
+When another simulated board sends data across the overarching transport layer, the peripheral 
+reads the incoming bytes via the \texttt{read\_f} function of the bus vtable. It then writes 
+this payload directly into the firmware's memory buffer via the zero-copy pointer and fires 
+a hardware interrupt to alert the sandbox. Through this architecture, the Virtual Peripheral 
+seamlessly translates macroscopic network traffic into localized memory mutations and interrupt 
+signals, completing the simulation's distributed event chain.
+
+\vspace{1em}
+\centerimage{virtual_peripheral}{Blueprint to Deployment architecture of a Virtual Peripheral process}
