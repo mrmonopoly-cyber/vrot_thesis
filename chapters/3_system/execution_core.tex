@@ -158,3 +158,42 @@ state, the Dispatcher safely signals the originally preempted thread to resume e
 where it was interrupted.
 
 \centerimage{vic}{VIC Scheme}
+
+\vspace{3em}
+
+The structural components detailed throughout this section, the dual-thread concurrency model, 
+the WAMR custom memory allocator, and the POSIX-driven Virtual Interrupt Controller (VIC), are 
+not arbitrary design choices. Rather, they represent the concrete software implementation 
+required to overcome the fundamental conflicts of executing unmodified bare-metal firmware 
+within a host operating system process.
+
+Specifically, these mechanisms operate in tandem to resolve the architectural voids:
+
+\begin{itemize}
+    \item \textbf{Bridging the Memory and MMIO Gap:} 
+        Compiling the firmware to a linear memory space safely abstracts physical pointers, 
+        satisfying the host OS's memory protections. However, by leveraging a \textbf{custom 
+        WAMR allocator} to inject a POSIX shared memory block, the framework transforms this 
+        isolated sandbox into a globally accessible medium. This shared memory block allows 
+        autonomous Virtual Peripheral processes to actively read and write to the firmware's 
+        address space. When combined with dynamic function interception, this architecture 
+        overcomes the "inert MMIO" problem, allowing external software processes to emulate 
+        dynamic hardware registers and Direct Memory Access (DMA).
+
+    \item \textbf{Restoring Asynchronous Reactivity:} 
+        To resolve the total absence of physical interrupt hardware, the core relies on its 
+        \textbf{dual-thread model} and the \textbf{VIC}. The dedicated IRQ Channel Reader 
+        Thread continuously polls for external peripheral events in the background, circumventing 
+        the inability of the main firmware loop to actively wait for stimuli. When an event 
+        is detected, the Dispatcher's use of async-signal-safe POSIX preemption 
+        (\texttt{SIGPOLL} and \texttt{sigsuspend}) safely freezes the WAMR execution environment 
+        and routes execution to a dedicated ISR worker thread. This mechanism flawlessly 
+        replicates the nested preemption of a physical microcontroller, restoring the 
+        application's event-driven control flow without requiring cycle-accurate interpretation.
+\end{itemize}
+
+Together, these discrete systems synthesize a complete virtual microcontroller execution 
+environment. The bare-metal logic remains fully sandboxed and completely unaware that it 
+is operating within a distributed software simulation. With the execution environment 
+established, the focus shifts to how external software entities interact with it via 
+the \textit{Internal Software Interface}.
