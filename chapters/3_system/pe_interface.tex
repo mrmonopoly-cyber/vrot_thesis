@@ -1,0 +1,65 @@
+\subsection{Internal Software Interface}\label{subsec:internal_software_interface}
+
+To bridge the isolated Execution Core process with the autonomous Virtual Peripheral processes, 
+the framework establishes a rigid communication boundary known as the Internal Software Interface 
+(implemented internally as the \texttt{VrotPE} structure). 
+
+Because the Execution Core and the Virtual Peripherals operate in completely separate memory spaces 
+and process contexts, they cannot invoke each other's native functions directly.
+The Internal Software Interface orchestrates the interaction between the core and the peripheral 
+across three distinct pillars of communication: Zero-Copy Memory, Traps, and Interrupts.
+
+\begin{itemize}
+    \item \textbf{Zero-Copy Memory Access (\texttt{PEMemTable}):}\\
+        Because the framework simulates hardware behavior without modeling cycle-accurate processor 
+        registers, memory-mapped data exchange is handled entirely through shared memory buffers. 
+        The interface maintains a memory table containing raw pointers (\texttt{*mut u8}) categorized 
+        by read and write permissions. These pointers map directly into the globally 
+        shared WAMR linear memory sandbox (as defined in Section \ref{subsec:execution_core_runtime}). 
+        This zero-copy architecture allows the Virtual Peripheral to manipulate simulated DMA buffers 
+        and shared data structures instantaneously, exactly as physical silicon co-processors would 
+        modify RAM, without the overhead of IPC payload serialization.
+
+    \item \textbf{Execution-to-Peripheral Signaling (\texttt{Trap}):}\\
+        When the executing firmware needs to actively command a peripheral, such as instructing a virtual 
+        UART controller to begin transmitting data from a shared memory buffer, the core must signal the 
+        peripheral process. This is achieved via Traps. The \texttt{VrotPE} interface spawns a dedicated 
+        background thread within the peripheral that listens on a cross-process IPC channel. When the 
+        Execution Core intercepts a relevant memory-mapped I/O operation, it sends a \texttt{TriggerMsg}. 
+        The Trap thread receives this message and immediately invokes the corresponding registered C 
+        function pointer (\texttt{TrapFun}), actuating the peripheral's internal logic.
+
+    \item \textbf{Peripheral-to-Execution Signaling (\texttt{Interrupts}):}\\
+        Conversely, when a Virtual Peripheral needs to alert the firmware of an asynchronous hardware 
+        event (such as a timer expiration or a completed transmission), it utilizes the \texttt{PEInterruptTable}. 
+        This acts as a one-way IPC transmission channel mapped to specific virtual IRQ lines. The peripheral 
+        dispatches an \texttt{IRQMsg} through the channel, which is subsequently read by the Execution Core's 
+        IRQ Channel Reader Thread and routed to the Virtual Interrupt Controller (VIC) to preempt the WAMR sandbox.
+\end{itemize}
+
+\paragraph*{Macroscopic Topology Integration}
+While the \texttt{VrotPE} structure primarily manages the strictly internal, local boundary between the 
+firmware sandbox and the peripheral logic, it also holds the reference to the peripheral's macroscopic 
+networking capabilities. The interface maintains an optional pointer to a Virtual Method Table 
+(\texttt{VrotBusVtable}). 
+
+As defined in Section \ref{subsec:bus_plugin}, this vtable provides the standardized \texttt{read\_f} 
+and \texttt{write\_f} function pointers that link the peripheral to an external Virtual Bus protocol 
+(such as UART, SPI, or CAN). By injecting this vtable into the internal software interface, the 
+framework ensures that the Virtual Peripheral can seamlessly bridge local firmware memory manipulations 
+with macroscopic, inter-node data routing.
+
+\vspace{1em}
+\centerimage{pe_lib}{Architecture of the VrotPE Internal Software Interface boundary}
+
+Ultimately, the Internal Software Interface acts as a universal adapter. It abstracts the
+complex internal realities of the Execution Core, the WAMR sandbox, the dual-thread architecture,
+and the POSIX-driven VIC, into a simple, standardized C structure. By exposing only raw memory
+pointers, asynchronous trap channels, and interrupt signaling queues, the interface completely
+decouples the firmware's execution from the hardware's behavioral logic.
+
+The active software entities that connect to the other side of this boundary are the
+\textit{Virtual Peripherals}. Operating as entirely autonomous Linux processes, these peripherals
+use the \texttt{VrotPE} interface to simulate the complex state machines of physical silicon
+co-processors (such as Timers, DMA controllers, and UART transceivers). The architecture and
+lifecycle of these autonomous processes are detailed in the following subsection.
