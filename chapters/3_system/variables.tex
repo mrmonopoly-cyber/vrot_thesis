@@ -48,7 +48,18 @@ challenges:
 
     \item \textbf{Memory Mutability and Data Translation (Read/Write Actuation):} 
         Once the spatial coordinates are resolved and cross-process access is established, the
-        framework requires a standardized interface to safely read and write the target variables. This mechanism must be able to handle arbitrary data types, byte arrays, and continuous buffers, allowing external software entities to seamlessly inject mock data or extract state information without corrupting the sandboxed memory.
+        framework requires a standardized interface to safely read and write the target variables.
+        This mechanism must be able to handle arbitrary data types, byte arrays, and
+        continuous buffers, allowing external software entities to seamlessly inject mock data or
+        extract state information without corrupting the sandboxed memory.
+
+    \item \textbf{Contextual State Access within Proxy Functions:} 
+        When dynamic live-patching redirects the execution flow to a host-defined proxy function,
+        this proxy operates outside the WebAssembly sandbox but must immediately interact with
+        the firmware's internal state to accurately mock hardware behavior. The framework must
+        provide a seamless mechanism for these proxies to recover the execution context and
+        dynamically translate high-level variable identifiers into actionable host pointers
+        in real-time, bridging control-flow interception with data-state visibility.
 \end{enumerate}
 
 \subsection{Variable Localization and Offset Mapping}
@@ -138,9 +149,6 @@ metadata preservation and runtime offset resolution.
                 declared variables, allowing it to accurately point the peripheral's interface
                 variables directly into the attached Virtual Board's linear memory sandbox.
         \end{itemize}
-
-        \centerimage{var_glossary}{DWARF variable glossary}
-        \vspace{1em}
 \end{enumerate}
 
 
@@ -176,6 +184,84 @@ challenges of cross-process data management:
         any risk of heap corruption or instruction flow disruption.
 \end{enumerate}
 
+\subsection{Contextual State Access within Proxy Functions}
+
+As established in the \textit{Signature Mutation} phase of the live-patching architecture,
+the WAMR Ahead-of-Time compiler alters the standard C-ABI by implicitly injecting an execution
+environment pointer (\texttt{wasm\_exec\_env\_t}) as the first argument of every compiled function.
+When the JIT-generated assembly trampoline redirects the execution flow out of the WebAssembly
+sandbox and into a host-defined proxy function, this critical context pointer is preserved and
+passed along to the orchestrator's proxy logic.
+
+To bridge the gap between control-flow interception and data-state visibility, the framework
+leverages this injected context pointer to grant proxy functions immediate, zero-latency access to
+the isolated firmware memory.
+
+This process begins with context recovery. The framework provides a low-level, architecture-specific
+naked function (\texttt{get\_ctx()}) that captures the implicitly passed environment pointer
+directly from the CPU registers. Once captured, the proxy function utilizes the
+WAMR C-API, specifically \texttt{wasm\_runtime\_get\_user\_data()}, to extract a custom user
+payload. During the Execution Core's initialization phase, the orchestrator deliberately binds
+the absolute base pointer of the POSIX shared memory block (which contains both the linear memory
+and the DWARF-extracted glossary) to this user data field. 
+
+The raw extracted state is then safely abstracted into a strongly-typed Rust interface,
+\texttt{UserCtx}. This context wrapper acts as the bridge between the proxy function and the
+shared glossary. When the developer queries a variable using
+\texttt{ctx.get\_var\_ptr::<T>("filename", "var\_name")}, the context engine performs the following
+sequence instantaneously:
+\begin{enumerate}
+    \item It queries the shared memory glossary using the provided string identifiers.
+    \item It retrieves the statically assigned relative offset of the variable.
+    \item It adds this offset to the base address of the linear memory block.
+    \item It returns a fully resolved, dereferenceable host pointer typed to \texttt{T}.
+\end{enumerate}
+
+This mechanism allows host-side proxy functions to dynamically inspect and mutate the firmware's
+internal state exactly as physical hardware would. The following code listing demonstrates a
+concrete application of this architecture, illustrating how a simulated DMA peripheral retrieves
+memory buffers, reads state sizes, and synchronously triggers an internal firmware callback
+directly from the proxy function context:
+
+\begin{lstlisting}[language=C, style=cfgstyle, caption={State Orchestration via Contextual Pointer Resolution in a Proxy Function}]
+#[sim::board_function]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sp_dma_uart_irq_handler() {
+    // 1. Recover the execution context injected by the WAMR runtime
+    let ctx = unsafe { sim::get_ctx() };
+
+    // 2. Dynamically resolve firmware variables via the Shared Glossary
+    let m_uart_rx_buffer = ctx.get_var_ptr::<u8>(STAR4_F4_FILE, "m_uart_rx_buffer");
+    let star4_rx_args    = ctx.get_var_ptr::<ffi::c_void>(STAR4_F4_FILE, "star4_rx_args");
+    
+    // Resolve the pointer and immediately dereference to read the buffer size
+    let m_uart_rx_size   = unsafe { 
+        *ctx.get_var_ptr::<u32>(STAR4_F4_FILE, "m_uart_rx_size") 
+    };
+
+    // 3. Resolve the internal firmware callback function pointer
+    #[allow(nonstandard_style)]
+    type star4_rx_callback_t = unsafe extern "C" fn(*const u8, u32, *mut ffi::c_void);
+    let star4_rx_proc = ctx.get_var_ptr::<star4_rx_callback_t>(
+        STAR4_F4_FILE, 
+        "star4_rx_proc"
+    );
+
+    // 4. Actuate the hardware logic by invoking the bare-metal firmware callback
+    if !star4_rx_proc.is_null() {
+        unsafe { 
+            (*star4_rx_proc)(m_uart_rx_buffer, m_uart_rx_size, star4_rx_args) 
+        }
+    }
+}
+\end{lstlisting}
+
+By utilizing this abstraction, the complex offset arithmetic, glossary lookups, and shared memory
+traversals are completely hidden from the developer writing the simulation models. The proxy
+function seamlessly reads the sandboxed memory buffers and triggers the firmware's internal
+routines, effectively transforming static control-flow redirection into an active, data-driven
+hardware simulation.
+
 Ultimately, this architecture elevates the simulation from a black-box execution container into a
 fully observable, deeply introspective cyber-physical testbed. Debugging engines and automated
 test scripts can monitor variable states in real-time, assert safety properties across
@@ -183,6 +269,7 @@ asynchronous hardware boundaries, inject fault vectors directly into internal fi
 trace state transitions step-by-step, all while the unmodified target firmware executes at
 near-native speed.
 
+\centerimage{sim_ctx}{Simulation context}
 \vspace{1em}
 
 With both control-flow live-patching and data-state localization fully established, the simulation
