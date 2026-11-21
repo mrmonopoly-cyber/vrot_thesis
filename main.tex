@@ -22,6 +22,23 @@
 
 \graphicspath{ {./img/} }
 
+\lstdefinelanguage{Rust}{
+    keywords={
+        as, break, const, continue, crate, else, enum, extern,
+        false, fn, for, if, impl, in, let, loop, match, mod,
+        move, mut, pub, ref, return, self, Self, static, struct,
+        super, trait, true, type, unsafe, use, where, while,
+        async, await, dyn
+    },
+    keywordstyle=\color{blue}\bfseries,
+    sensitive=true,
+    comment=[l]{//},
+    morecomment=[s]{/*}{*/},
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{red},
+    morestring=[b]",
+}
+
 \lstdefinestyle{cfgstyle}{
     basicstyle=\ttfamily\small,
     backgroundcolor=\color{gray!5},
