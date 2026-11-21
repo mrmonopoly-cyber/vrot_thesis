@@ -1,1 +1,197 @@
-\section{Variables}\label{sec:variables}
+\section{Variable Localization and State Orchestration}\label{sec:variables}
+
+While dynamic live-patching successfully resolves the semantic divergence of the hardware's
+execution flow, achieving a comprehensive cyber-physical simulation requires more than just
+control-flow manipulation. To fully orchestrate the virtualized environment, the central
+framework must also possess deep, structured visibility into the internal data state of the
+bare-metal application.
+
+As established in the architectural overviews of the Execution Core and the Virtual Peripherals,
+the simulation relies on a zero-copy shared memory model. Autonomous Virtual Peripheral processes
+emulate Direct Memory Access (DMA) and hardware buffers by directly mapping their own required
+data structures, declared via blueprint manifest parameters such as \texttt{\%INPUT\_VAR} and
+\texttt{\%OUTPUT\_VAR}, into the firmware's WAMR linear memory sandbox. However, for this
+cross-process memory mapping to function, the orchestrator must first know exactly where these
+target variables reside within the sandboxed memory.
+
+Furthermore, the central orchestrator itself requires direct read and write access to the
+firmware's internal state. Just as the framework requires absolute memory addresses to inject
+assembly trampolines for function hooking, it similarly requires precise spatial coordinates to
+inspect global variables, monitor status flags, and inject test data at runtime for debugging
+purposes without halting the execution flow.
+
+This section details the data localization architecture of the framework. It explores how the
+runtime leverages WebAssembly compilation metadata to extract the exact memory offsets of global
+variables relative to the linear memory base, how these offsets are translated into actionable
+cross-process pointers, and how this metadata empowers both autonomous peripheral actuation and
+dynamic orchestrator-level monitoring.
+
+To successfully monitor and manipulate the internal data state of the virtualized firmware across
+isolated process boundaries, the runtime architecture must resolve three primary technical
+challenges:
+
+\begin{enumerate}
+    \item \textbf{Variable Localization and Offset Mapping:} 
+        In physical microcontrollers, global variables are assigned fixed, absolute RAM addresses
+        by the linker script during compilation. In the virtualized environment, WAMR places all
+        firmware variables inside a dynamically allocated linear memory sandbox. To interact with
+        specific data structures, the framework must extract the exact memory offset of each
+        variable relative to the base address of this sandbox, mapping high-level symbol names
+        to precise memory coordinates.
+
+    \item \textbf{Cross-Process Data Access:} 
+        Because each Virtual Board (Execution Core) operates as an autonomous, isolated Linux
+        process, its internal linear memory is strictly protected by the host kernel's virtual
+        memory segmentation. The framework must establish a secure, high-performance mechanism
+        that allows the central orchestrator and external Virtual Peripheral processes to bypass
+        this OS-level isolation and access the target variables.
+
+    \item \textbf{Memory Mutability and Data Translation (Read/Write Actuation):} 
+        Once the spatial coordinates are resolved and cross-process access is established, the
+        framework requires a standardized interface to safely read and write the target variables. This mechanism must be able to handle arbitrary data types, byte arrays, and continuous buffers, allowing external software entities to seamlessly inject mock data or extract state information without corrupting the sandboxed memory.
+\end{enumerate}
+
+\subsection{Variable Localization and Offset Mapping}
+
+In a physical microcontroller, the compilation and linking process assigns fixed, absolute RAM
+addresses to all global variables and static buffers (typically organized within the \texttt{.data}
+and \texttt{.bss} sections). Firmware routines interact with these data structures by
+dereferencing these hardcoded physical addresses. 
+
+However, the WebAssembly memory model fundamentally alters this paradigm. When the target firmware
+is compiled into a Wasm module, it loses all concept of absolute physical RAM. Instead,
+Wasm utilizes a contiguous, zero-based byte array known as linear memory. All firmware variables
+and static buffers are sequentially packed into this linear memory during compilation, and memory
+operations are translated into relative index lookups (offsets) from the base of this array.
+
+When WAMR's Ahead-of-Time (AOT) engine instantiates the module within the Execution Core, this
+linear memory is mapped to a dynamically allocated block of host RAM (specifically, the POSIX
+shared memory block injected via the custom allocator, as discussed in Section
+\ref{subsec:execution_core_runtime}). Because the host OS maps this shared memory block to an
+unpredictable, absolute virtual address at runtime, the physical location of the firmware's
+variables changes every time the simulation is executed. 
+
+To bridge this semantic gap, the orchestrator must map the high-level C/C++ variable names
+requested by the Virtual Peripherals (e.g., \texttt{m\_uart\_tx\_buffer}) to their exact spatial
+coordinates in the host RAM. This localization is a two-step process encompassing compile-time
+metadata preservation and runtime offset resolution.
+
+\begin{enumerate}
+    \item \textbf{Compile-Time Metadata Preservation:} 
+        The foundation of the localization process relies on preserving the structural map of the 
+        firmware during its initial compilation. When compiling the original C/C++ bare-metal 
+        source code into a WebAssembly (\texttt{.wasm}) module using the LLVM toolchain, the 
+        compiler must be instructed to generate and include standard DWARF debugging 
+        information \cite{dwarf2017standard}. This metadata, which describes the symbol tables, data 
+        structures, and memory layouts, is embedded directly into the WebAssembly binary within 
+        custom sections \cite{haas2017bringing}.
+
+        However, producing the initial \texttt{.wasm} file is only the first step. When the WAMR 
+        Ahead-of-Time (AOT) compiler (\texttt{wamrc}) translates this WebAssembly bytecode into 
+        host-native machine code, it typically strips all custom sections to optimize the final 
+        binary size for constrained embedded environments. To prevent this critical loss of data, 
+        the AOT compiler must be explicitly configured to retain the DWARF debug sections during 
+        the translation process. 
+
+        By maintaining this metadata throughout the entire two-step compilation pipeline, the 
+        final AOT binary securely preserves the crucial spatial mapping. The embedded DWARF data 
+        statically links the original high-level string identifiers of every global variable 
+        to their exact, statically assigned relative byte offsets within the Wasm linear memory 
+        block.
+
+        \centerimage{dwarf_wamr}{DWARF symbols preservation}
+        \vspace{1em}
+
+    \item \textbf{Runtime Offset Extraction and Shared Glossary:} 
+        With the metadata securely embedded within the AOT binary, the framework can resolve the
+        memory topography at runtime. Prior to deploying a Virtual Board and spawning its
+        Execution Core process, the central orchestrator loads the AOT binary and parses its DWARF
+        debugging sections. During this parsing phase, the orchestrator extracts the string
+        identifier of every global variable alongside its statically assigned relative offset
+        within the linear memory.
+
+        Instead of keeping this mapping table isolated within the orchestrator's private memory
+        heap, the framework serializes this extracted data into a centralized "glossary" and places
+        it within a globally accessible POSIX shared memory segment. Storing this mapping glossary
+        in shared memory is a strict architectural requirement designed to resolve three distinct
+        operational challenges:
+
+        \begin{itemize}
+            \item \textbf{Proxy Function State Access:}
+                When an inline hook redirects execution to a host-defined proxy function, that
+                proxy often needs to inspect or modify the firmware's internal state to accurately
+                mock hardware behavior. Because the proxy executes outside the WAMR sandbox, it
+                must query the shared glossary to dynamically resolve the target variable's offset,
+                allowing it to safely access the board's shared linear memory.
+            
+            \item \textbf{Simulation Script Actuation:}
+                The developer utilizing the simulation script requires programmatic read and write
+                access to the virtualized board's variables for testing and debugging (e.g.,
+                asserting a state flag or injecting a mock sensor value). The script relies on the
+                shared glossary to calculate the absolute host pointers required to execute these
+                runtime operations.
+            
+            \item \textbf{Virtual Peripheral Memory Mapping:}
+                As detailed in Section \ref{subsec:virtual_peripheral_runtime}, autonomous Virtual
+                Peripherals require zero-copy access to specific firmware buffers. The central
+                orchestrator must query the glossary to resolve the relative offsets of these
+                declared variables, allowing it to accurately point the peripheral's interface
+                variables directly into the attached Virtual Board's linear memory sandbox.
+        \end{itemize}
+
+        \centerimage{var_glossary}{DWARF variable glossary}
+        \vspace{1em}
+\end{enumerate}
+
+
+\vspace{3em}
+
+By combining compile-time DWARF metadata preservation with runtime offset extraction and a
+centralized shared memory glossary, the framework comprehensively resolves the three core
+challenges of cross-process data management:
+
+\begin{enumerate}
+    \item \textbf{Address Resolution (Problem 1 Solved):} 
+        The compiler-integrated DWARF preservation pipeline ensures that every global variable,
+        peripheral buffer, and status flag is mapped directly to its static relative offset within
+        the WebAssembly linear memory. At instantiation, the framework resolves arbitrary
+        host-level Address Space Layout Randomization (ASLR) by combining the base pointer of the
+        injected POSIX shared memory block with these relative offsets, establishing an unambiguous,
+        machine-accurate physical address for every variable.
+
+    \item \textbf{Cross-Process Accessibility (Problem 2 Solved):} 
+        The shared memory glossary serves as a secure, low-latency single source of truth across
+        autonomous process boundaries. By decoupling variable metadata from the orchestrator's
+        private heap and storing it in shared memory, both host-defined proxy functions and
+        independent Virtual Peripheral processes can access firmware state without costly context
+        switching or kernel traps. This directly facilitates zero-copy DMA emulation, allowing
+        peripheral deployments to read and mutate firmware buffers as if they were physical
+        hardware registers.
+
+    \item \textbf{State Mutability and Actuation (Problem 3 Solved):} 
+        The orchestrator's dynamic read/write interface, backed by the resolved spatial
+        coordinates, enables non-intrusive runtime manipulation. Whether modifying a single
+        control byte or streaming bulk sensor payloads into firmware memory, the framework
+        performs atomic memory operations directly within the sandboxed shared memory, avoiding
+        any risk of heap corruption or instruction flow disruption.
+\end{enumerate}
+
+Ultimately, this architecture elevates the simulation from a black-box execution container into a
+fully observable, deeply introspective cyber-physical testbed. Debugging engines and automated
+test scripts can monitor variable states in real-time, assert safety properties across
+asynchronous hardware boundaries, inject fault vectors directly into internal firmware flags, and
+trace state transitions step-by-step, all while the unmodified target firmware executes at
+near-native speed.
+
+\vspace{1em}
+
+With both control-flow live-patching and data-state localization fully established, the simulation
+framework possesses all necessary mechanisms to emulate complex bare-metal firmware within an
+isolated, multi-node software environment. Control interception through dynamic JIT trampolines,
+preemption via the POSIX-driven Virtual Interrupt Controller, zero-copy memory injection via the
+custom WAMR allocator, and real-time state introspection through the shared memory glossary work
+in unison to completely bridge the physical hardware gap.
+
+The next and final section of this chapter provides a comprehensive validation of the framework.
+It describes how this concrete software implementation directly implements, satisfies, and respects
+the model defined in Chapter 2. 
