@@ -1,1 +1,387 @@
-\subsection{Dynamic Live-Patching (Function Interception)}\label{subsec:live_patching}
+\section{Live-Patching Through Inline Hook}\label{sec:live_patching}
+
+The execution core successfully converts the target firmware into a linear memory
+sandbox, isolating the bare-metal application within a standard host operating system. However,
+while this architectural adaptation resolves virtual memory and toolchain conflicts, it inherently
+introduces a severe logical flaw: semantic divergence caused by inert Memory-Mapped I/O (MMIO).
+
+In a physical cyber-physical system, hardware routines actuate the system by reading and writing
+to MMIO registers. These registers are dynamically driven by autonomous silicon co-processors.
+Within the virtualized execution core, these silicon co-processors are physically absent.
+Consequently, the mapped hardware registers are reduced to completely inert memory locations.
+If a firmware routine writes to a control register to initiate a UART transmission, no physical
+peripheral is actuated. More critically, if a function actively blocks in a \texttt{while} loop to
+poll a status register (e.g., waiting for a DMA transfer-complete flag), the expected
+hardware-driven state change never occurs, resulting in an indefinite logical stall.
+
+To resolve this semantic divergence and restore functional hardware interactions, the framework
+must actively intervene in the execution path. However, a core principle of this framework is that
+the original firmware source code must remain entirely unmodified. Therefore, the simulation cannot
+statically rewrite the hardware routines prior to compilation. Instead, the framework solves this
+problem at runtime through dynamic live-patching, utilizing inline binary hooks to intercept
+hardware-dependent function calls and seamlessly redirect them to custom proxy functions defined
+within the host's simulation script.
+
+\vspace{1em}
+
+Implementing inline hooking across isolated process boundaries imposes strict architectural 
+requirements on the execution environment. To successfully hijack the execution flow of the 
+sandboxed firmware, the runtime must overcome four primary technical barriers:
+
+\begin{enumerate}
+    \item \textbf{Function Localization and Memory Mapping:} 
+        Standard WebAssembly binaries do not organize functions by memory addresses; instead, 
+        they are stored in a sequential array and invoked via a numerical index. While DWARF 
+        debugging metadata can map a C/C++ function name to its Wasm index, this static information 
+        is insufficient for live-patching. When the WAMR runtime loads the AOT module, it dynamically 
+        allocates executable host memory and places the native machine code at arbitrary, absolute 
+        hardware addresses. Because these absolute addresses vary per execution, the framework cannot 
+        rely on static DWARF offsets to locate the function's prologue.
+
+    \item \textbf{Process-Level Memory Isolation:} 
+        Because each Virtual Board is spawned as an autonomous Linux process (utilizing the operating 
+        system's \texttt{fork} mechanism to isolate the Execution Core), its executable memory space 
+        is strictly protected from the central orchestrator by the host kernel. Even if the 
+        orchestrator discovers the exact memory address of a target function, that pointer is only 
+        valid within the child process's isolated context. The orchestrator cannot directly dereference 
+        these pointers to modify the firmware's code.
+
+    \item \textbf{Signature Mutation (The Execution Environment Context):} 
+        When the Ahead-of-Time (AOT) compiler translates the original C/C++ WebAssembly module 
+        into host-native machine code, it alters the standard C Application Binary Interface (C-ABI). 
+        To allow the sandboxed functions to interact with the runtime, the AOT compiler implicitly 
+        injects an execution environment pointer (\texttt{wasm\_exec\_env\_t}) as the first argument 
+        of every compiled function. Consequently, a hardware routine originally defined as 
+        \texttt{void HAL\_UART\_Transmit(int port)} is translated into 
+        \texttt{void HAL\_UART\_Transmit(void* ctx, int port)}. The simulation framework must account 
+        for this shifted calling convention; otherwise, injecting a proxy function with the original 
+        signature would result in misaligned CPU registers and immediate stack corruption.
+
+    \item \textbf{Dynamic Trampoline Generation:} 
+        To physically alter the execution flow, the central orchestrator requires a mechanism to 
+        dynamically synthesize a machine-code payload at runtime. Because the firmware is compiled 
+        into native host machine code, the orchestrator must generate an architecture-specific 
+        assembly trampoline (an \texttt{amd64} unconditional jump) and forcefully inject it 
+        over the target function's prologue, seamlessly routing the virtualized CPU to the proxy 
+        logic without crashing the isolated process.
+\end{enumerate}
+
+
+\subsection{Function Localization and Memory Mapping}
+
+Before the orchestrator can inject a hook to redirect the execution flow, it must first solve the
+problem of function localization. Standard WebAssembly binaries do not organize functions by
+absolute memory addresses. Instead, functions are stored internally in a sequential array and are
+invoked by the execution engine via a numerical index. While standard DWARF debugging metadata can
+map a high-level C/C++ function name to its Wasm index, this static information is insufficient for
+dynamic live-patching.
+
+When the WAMR runtime loads an Ahead-of-Time (AOT) compiled module, it dynamically allocates
+executable host memory and places the native machine code at arbitrary, absolute virtual hardware
+addresses. Because these absolute addresses vary per execution (due to OS-level mechanisms like
+Address Space Layout Randomization), the framework cannot rely on static DWARF offsets to locate
+the exact address of a function's prologue in the host RAM. 
+
+To bridge this semantic gap, the framework utilizes the WebAssembly custom \texttt{.name} section.
+Standard Wasm compilation typically strips metadata and string identifiers to reduce the binary
+payload size. However, by explicitly compiling the firmware with the custom name section enabled,
+the compiler preserves the original C/C++ string identifiers of the firmware's functions within
+the binary metadata. 
+
+By compiling the WAMR runtime with explicit support for this section, the framework can leverage
+the runtime's internal knowledge of the dynamic memory layout. Because the AOT engine is
+responsible for loading the code into memory, its internal \texttt{AOTModule} structure inherently
+maintains the mapping between the preserved string names and the absolute virtual addresses of the
+native machine code. 
+
+To extract this data, the framework employs a minimally patched version of the WAMR runtime that
+exposes an internal iterator API. During the initialization of the \texttt{WasmVirtualCore}, the
+isolated child process uses this API to iterate over every loaded AOT function. For each function,
+it extracts the preserved string name and its raw host memory pointer, the exact absolute virtual
+address where the AOT engine placed the executable machine code. 
+
+These extracted mappings are serialized and transmitted over the Inter-Process Communication (IPC)
+pipe back to the central orchestrator. By aggregating this data, the central orchestrator
+constructs a complete, dynamic topographical map of the firmware's executable memory for each
+Virtual Board, successfully resolving the exact host memory locations of all routines.
+
+\centerimage{function_address}{General Scheme of function loading}
+
+While this extraction process successfully resolves the function localization barrier, it exposes
+the next architectural challenge: process-level memory isolation.
+
+The pointers transmitted to the orchestrator represent virtual memory addresses that are valid
+exclusively within the execution context of that specific child process. Because each Virtual
+Board is spawned as an autonomous Linux process (utilizing the operating system's \texttt{fork}
+mechanism to isolate the Execution Core), its executable memory space is strictly protected from
+the central orchestrator by the host kernel.
+
+Consequently, the orchestrator cannot directly dereference these pointers to modify the target
+function's code. At this stage, the localization mechanism solely provides the orchestrator with
+an accurate topographical map of where each firmware function resides within the isolated memory
+boundaries of each Virtual Board's child process. To actually inject the assembly hooks and alter
+the firmware's execution flow, the framework must cross this isolation boundary.
+
+\subsection{Process-Level Memory Isolation}
+
+To bypass this isolation barrier without introducing the overhead of complex kernel modules or
+custom debuggers, the framework leverages the inherent structure of the Linux \texttt{proc}
+pseudo-filesystem (\texttt{procfs}) \cite{bovet2005understanding}.
+
+In Linux-based operating systems, \texttt{procfs} serves as an interface to internal kernel data
+structures, managing processes and virtual memory. Every running process on the system is
+represented by a dedicated subdirectory within \texttt{/proc}, named according to its Process ID
+(PID). Within this process-specific directory, the kernel exposes a pseudo-file named \texttt{mem},
+which provides raw, direct access to the pages of the process's virtual address space \cite{kerrisk2010linux}. 
+
+The critical architectural feature of the \texttt{/proc/<pid>/mem} file is its spatial mapping:
+the byte offset within the file corresponds precisely 1:1 to the absolute virtual memory address
+inside the running process. Consequently, seeking to a specific file offset and executing a write
+operation is functionally equivalent to writing data directly into the process's memory at that
+exact virtual address \cite{kerrisk2010linux}.
+
+Under normal Linux security constraints, processes are strictly prohibited from reading or
+modifying the \texttt{mem} files of unrelated tasks to prevent unauthorized memory tampering.
+The kernel enforces access checks based on credentials and process traceability. However, because
+the central orchestrator utilizes the standard \texttt{fork} mechanism to spawn the Virtual Boards,
+a strict parent-child relationship is established. As both the orchestrator and the Execution Core
+child process execute under the same user namespace and share matching User ID (UID) and Group ID
+(GID) credentials, the kernel's security model naturally grants the parent orchestrator the
+requisite \texttt{ptrace} access mode permissions to open and modify the child's \texttt{mem} 
+file \cite{bovet2005understanding, kerrisk2010linux}.
+
+This native Linux permission model elegantly resolves the cross-process redirection barrier.
+Once the orchestrator internal Just-In-Time (JIT) assembler generates the machine-code trampoline,
+it simply opens the Execution Core's \texttt{/proc/<pid>/mem} file. By seeking to the exact
+virtual address offset provided by the earlier localization phase, the orchestrator writes the
+JIT-generated assembly payload directly over the target function's prologue using standard POSIX
+file I/O operations. Through this mechanism, the framework forcefully alters the executable memory
+of the isolated Virtual Board from the outside, establishing the inline hook across process
+boundaries.
+
+\centerimage{proc_mem}{General Scheme of Virtual Board memory access}
+
+\vspace{3em}
+
+With the spatial memory mapping resolved and cross-process mutability established via
+\texttt{procfs}, the central orchestrator possesses the structural capability to overwrite
+firmware routines. The remaining task is to define the custom proxy function within the simulation
+script and generate the assembly trampoline to redirect execution to it.
+
+However, substituting the original firmware function with a host-defined proxy introduces a
+critical calling convention conflict at the C Application Binary Interface (C-ABI) level. When
+the original embedded C/C++ source code is compiled into a WebAssembly module, and subsequently
+lowered into host-native machine code by WAMR's Ahead-of-Time (AOT) compiler, the signatures of
+the functions are fundamentally altered.
+
+This mutation is a structural necessity of the WebAssembly runtime. WebAssembly functions execute
+within a strictly isolated sandbox; they lack inherent access to the host's memory, system calls,
+or overarching runtime state. To manage the execution context, such as enforcing stack boundaries,
+resolving indirect function calls, and mapping the linear memory block, the WAMR AOT engine must
+pass its internal state into every WebAssembly function it invokes. 
+
+To achieve this, the AOT compiler implicitly injects an execution environment pointer
+(\texttt{wasm\_exec\_env\_t}) as the very first argument of every compiled function's signature.
+Consider, for example, a hardware transmission routine defined in the bare-metal source code
+alongside its corresponding AOT compiled signature:
+
+\begin{lstlisting}[language=C, style=cfgstyle, caption={C-ABI signature mutation by WAMR AOT compilation}]
+// Original bare-metal C/C++ source function signature
+void star4_uart_send(const uint8_t *tx_buffer, uint32_t tx_size, uint32_t timeout);
+
+// Transformed native function signature generated by WAMR AOT
+void star4_uart_send(wasm_exec_env_t exec_env, const uint8_t *tx_buffer, uint32_t tx_size, uint32_t timeout);
+\end{lstlisting}
+
+This implicit parameter shift breaks standard C-ABI expectations. Under calling conventions such
+as the System V AMD64 ABI, function arguments are passed in dedicated hardware registers
+(\texttt{rdi}, \texttt{rsi}, \texttt{rdx}, etc.). Because of the injected parameter, the first
+argument intended for the hardware routine (\texttt{tx\_buffer}) is pushed to 
+\texttt{rsi}, while \texttt{rdi} is occupied by WAMR's \texttt{exec\_env} pointer. 
+
+If the simulation script attempts to bind a proxy function that strictly mirrors the original
+firmware signature, the CPU register alignment becomes misaligned upon redirection. The proxy
+function would erroneously interpret the injected WAMR context pointer in \texttt{rdi} as its
+first application argument (\texttt{tx\_buffer}), leading to immediate memory access violations,
+misparsed parameters, and fatal corruption of the virtualized execution.
+
+\subsection{Signature Mutation (The Execution Environment Context)}
+With the spatial memory mapping resolved and cross-process mutability established via
+\texttt{procfs}, the central orchestrator possesses the structural capability to overwrite
+firmware routines. The remaining step is to define the custom proxy function within the simulation 
+script and generate the assembly trampoline to redirect the execution flow to it.
+
+However, substituting the original firmware function with a host-defined proxy introduces a 
+critical calling convention conflict at the C Application Binary Interface (C-ABI) level. When the 
+original embedded C/C++ source code is compiled into a WebAssembly module and subsequently lowered 
+into host-native machine code by WAMR's Ahead-of-Time (AOT) compiler, the signatures of the 
+functions are fundamentally altered.
+
+This mutation is a structural necessity of the WebAssembly runtime. WebAssembly functions execute 
+within a strictly isolated sandbox; they lack inherent access to the host's memory, system calls, 
+or overarching runtime state. To manage the execution context, such as enforcing stack boundaries 
+and resolving indirect function calls, the WAMR AOT engine must pass its internal state into every 
+WebAssembly function it invokes.
+
+To achieve this, the AOT compiler implicitly injects an execution environment pointer
+(\texttt{wasm\_exec\_env\_t}) as the very first argument of every compiled function's signature. 
+For instance, if a hardware routine in the bare-metal source code is originally defined as
+\texttt{void HAL\_UART\_Transmit(uint8\_t* data, uint32\_t size)}, the AOT compiler translates
+its native machine-code equivalent into
+\texttt{void HAL\_UART\_Transmit(wasm\_exec\_env\_t ctx, uint8\_t* data, uint32\_t size)}.
+
+This implicit parameter shift breaks the standard C-ABI expectation. Under calling conventions
+such as the System V AMD64 ABI, function arguments are passed in dedicated hardware registers
+(\texttt{rdi}, \texttt{rsi}, \texttt{rdx}, etc.). Because of the injected parameter, the first
+argument intended for the hardware routine (\texttt{data}) is pushed to \texttt{rsi}, while
+\texttt{rdi} is occupied by WAMR's \texttt{ctx} pointer. If the simulation developer writes a
+proxy function that strictly mirrors the original firmware signature, the CPU registers will be
+misaligned upon redirection. The proxy function would erroneously interpret the injected WAMR
+context pointer in \texttt{rdi} as its first application argument, leading to immediate memory
+corruption and an inevitable crash.
+
+\vspace{1em}
+
+To resolve this signature mismatch without burdening the simulation developer with the underlying
+WAMR architectural details, the framework leverages Rust's native procedural macros to alter the
+Abstract Syntax Tree (AST) during the compilation of the simulation script.
+
+Developers simply define their proxy functions using the original bare-metal signature and
+annotate them with the \lstinline|#[sim::board_function]| attribute macro. At compile time, the Rust
+compiler intercepts this AST node and automatically rewrites the function to accommodate the WAMR
+runtime.
+
+Specifically, the macro verifies that the function utilizes the C-ABI (\texttt{extern "C"}),
+renames the internal implementation, and seamlessly injects the \texttt{\_\_vrot\_wamr\_ctx: *mut ()}
+parameter at the beginning of the argument list. Furthermore, it automatically generates a
+constant \texttt{sim::MarkedFun} structure that exposes the raw memory pointer of the modified
+function to the orchestrator.
+
+\newpage
+Here is an example of a proxy function defined in the simulation script and its automated
+transformation:
+
+\begin{lstlisting}[language=C, caption={AST transformation of a proxy function via procedural macros}]
+// 1. The developer defines the proxy function matching the original hardware signature
+#[sim::board_function]
+unsafe extern "C" fn my_custom_dma() -> bool
+{
+    let _ctx = unsafe { sim::get_ctx() };
+    println!("Mocking DMA busy flag");
+    true
+}
+
+// 2. The procedural macro intercepts and expands the AST into the following:
+unsafe extern "C" fn __my_custom_dma_impl(__vrot_wamr_ctx: *mut ()) -> bool
+{
+    let _ctx = unsafe { sim::get_ctx() };
+    println!("Mocking DMA busy flag");
+    true
+}
+
+#[allow(non_upper_case_globals)]
+pub const my_custom_dma: sim::MarkedFun = sim::MarkedFun
+{
+    func_ptr: __my_custom_dma_impl as *mut ()
+};
+
+\end{lstlisting}
+
+Through this automated AST manipulation, the framework elegantly abstracts the complexity of the
+WebAssembly execution environment. The orchestrator receives the correctly aligned function
+pointer via the generated \texttt{MarkedFun} wrapper, ensuring that when the inline hook
+redirects the execution flow, the proxy function safely absorbs the injected context pointer
+while preserving the integrity of the original hardware arguments.
+
+\centerimage{function_ast}{AST transformation of a proxy function via procedural macros}
+\vspace{1em}
+
+\subsection{Dynamic Trampoline Generation}
+
+While the procedural macros successfully prepare the host-side proxy functions with the correct
+C-ABI alignment, the central orchestrator must still physically bridge the execution gap. To
+achieve this, the simulation framework incorporates a minimal, internal Just-In-Time (JIT)
+assembler tailored for the host architecture (e.g., \texttt{x86\_64}).
+
+When a substitution command is issued via the simulation script, the orchestrator utilizes this
+JIT assembler to dynamically synthesize a machine-code payload---the trampoline---at runtime.
+For a standard function redirection, the generated assembly consists of two precise instructions:
+a \texttt{mov} instruction that loads the 64-bit absolute memory address of the proxy function
+(extracted from the generated \texttt{MarkedFun} structure) into a volatile hardware register,
+followed immediately by an unconditional jump.
+
+\newpage
+\begin{lstlisting}[language={[x86masm]Assembler}, caption={JIT-generated assembly trampoline for proxy function redirection}]
+; Overwritten prologue of the original hardware function in the Execution Core
+movabs rax, 0x7F9A8B7C6D5E  ; Load 64-bit absolute address of proxy function
+jmp rax                     ; Unconditional jump to proxy logic
+\end{lstlisting}
+
+When injected into the Execution Core's memory via the \texttt{procfs} interface, this payload
+forcefully overwrites the target function's prologue. As the sandboxed firmware attempts to
+execute the original hardware routine, the virtualized CPU fetches the trampoline instructions
+instead. The execution flow instantly branches out of the inert WAMR environment and lands
+precisely at the entry point of the orchestrated proxy logic.
+
+Furthermore, this JIT-driven approach provides significant architectural flexibility.
+The live-patching engine is not restricted solely to full function redirection.
+For simple hardware routines that only poll a status bit or read a fixed hardware ID, invoking a
+full cross-context proxy function introduces unnecessary context-switching overhead.
+To optimize these interactions, the simulation script can instruct the live-patching engine to
+substitute a function with a constant primitive
+(e.g., \texttt{ReturnBool(true)}, \texttt{ReturnConstant(0)}, or \texttt{ReturnVoid}).
+
+In these cases, the JIT assembler synthesizes a short-circuiting payload. Instead of a jump,
+it generates an instruction to move the literal mocked value directly into the standard return
+register (\texttt{rax} for 64-bit integers or \texttt{al} for booleans), immediately followed by
+a return instruction (\texttt{ret}).
+
+\newpage
+\begin{lstlisting}[language={[x86masm]Assembler}, caption={JIT-generated short-circuit trampoline for a boolean return}]
+; Overwritten prologue of a hardware polling function (e.g., getDMABusy)
+mov eax, 1                  ; Load literal mocked value (true) into return register
+ret                         ; Return immediately, bypassing original firmware logic
+\end{lstlisting}
+
+This short-circuit mechanism allows the firmware to query the mocked hardware state and instantly
+return to its calling function. It resolves the hardware memory read cleanly and efficiently,
+without the execution flow ever leaving the isolated Execution Core process to execute
+host-defined proxy logic.
+
+\centerimage{jit}{AST transformation of a proxy function via procedural macros}
+\vspace{1em}
+
+The integration of these four architectural mechanisms establishes a robust and transparent 
+live-patching framework capable of resolving the semantic divergence caused by inert MMIO. 
+By orchestrating these components, the simulator successfully intercepts hardware-dependent 
+execution flows at runtime, strictly adhering to the core requirement of leaving the original 
+firmware source code completely unmodified.
+
+The live-patching pipeline operates as a tightly choreographed sequence spanning both compile-time 
+and runtime environments. First, the framework prepares the host's simulation script via Rust 
+procedural macros (\lstinline|#[sim::board_function]|), which automatically manipulate the 
+Abstract Syntax Tree. This ensures the host-defined proxy functions gracefully absorb the context 
+pointers injected by the WAMR runtime, eliminating the risk of C-ABI signature mismatch and 
+register corruption.
+
+At runtime, the execution flow is structurally mapped and hijacked through three consecutive phases:
+\begin{itemize}
+    \item \textbf{Mapping:} The patched WAMR runtime extracts the preserved C/C++ string 
+    identifiers from the WebAssembly \texttt{.name} section, providing the orchestrator with the 
+    exact absolute virtual memory addresses of the target hardware routines inside the child process.
+    
+    \item \textbf{Synthesis:} Armed with these spatial coordinates, the orchestrator's internal 
+    JIT assembler dynamically synthesizes the minimal machine-code trampolines required for 
+    redirection, generating either full 64-bit function detours or optimized short-circuit returns.
+    
+    \item \textbf{Injection:} Leveraging the native process traceability of the Linux \texttt{procfs} 
+    interface (\texttt{/proc/<pid>/mem}), the orchestrator safely crosses the OS-level memory isolation 
+    boundary, writing the JIT-generated payloads directly over the original function prologues.
+\end{itemize}
+
+Through this sequence, the inline binary hooks are firmly established. When the virtualized firmware 
+attempts to poll a status register or trigger a hardware transmission, the virtualized CPU executes 
+the injected trampoline instead. The execution flow instantly and seamlessly escapes the isolated 
+WebAssembly sandbox, detouring directly into the orchestrator's proxy logic. This ultimately bridges 
+the semantic gap, allowing programmatic virtual peripherals to dynamically actuate the firmware exactly 
+as physical silicon co-processors would in the real world.

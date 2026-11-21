@@ -85,3 +85,13 @@ establishes a resilient, transport-agnostic IPC backbone. By dynamically injecti
 directly into the peripheral processes, the framework bridges isolated memory silos and translates
 local hardware events into macroscopic network traffic, all while maintaining strict lifecycle
 independence between nodes.
+
+While this multi-process topology provides a robust infrastructural foundation, it initially
+remains functionally disconnected from the firmware's internal execution flow. Because the
+underlying physical silicon is absent, the firmware's attempts to actuate hardware by mutating
+Memory-Mapped I/O registers merely result in writes to inert memory within the WebAssembly sandbox.
+To bridge this gap and restore active hardware control, the framework must safely intervene in
+the execution path. The following section details how the simulator accomplishes this by
+implementing dynamic live-patching, a mechanism that intercepts hardware-dependent function calls
+at runtime and seamlessly redirects them to custom proxy functions defined directly within the
+simulation script.
