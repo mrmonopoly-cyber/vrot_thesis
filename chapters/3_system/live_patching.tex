@@ -385,3 +385,16 @@ the injected trampoline instead. The execution flow instantly and seamlessly esc
 WebAssembly sandbox, detouring directly into the orchestrator's proxy logic. This ultimately bridges 
 the semantic gap, allowing programmatic virtual peripherals to dynamically actuate the firmware exactly 
 as physical silicon co-processors would in the real world.
+
+While dynamic live-patching successfully resolves the semantic divergence of the execution flow, 
+achieving a comprehensive cyber-physical simulation requires more than just control-flow manipulation. 
+To fully orchestrate the virtualized environment, the central framework must also possess deep 
+visibility into the internal, data-driven state of the bare-metal application. 
+
+Just as the orchestrator requires absolute memory addresses to inject assembly trampolines for 
+functions, it similarly requires precise spatial coordinates to inspect and modify the firmware's 
+global variables, peripheral data buffers, and internal state flags across the process isolation 
+boundary. The next section details this data localization architecture, exploring how the 
+framework extends the WAMR extraction mechanisms to resolve the exact pointers of variables within 
+each isolated Virtual Board's memory space, and how the orchestrator leverages these pointers to 
+dynamically monitor and stimulate the firmware at runtime.
