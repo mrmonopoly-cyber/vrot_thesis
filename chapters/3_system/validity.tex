@@ -1,2 +1,140 @@
 \section{Simulation Validity}\label{sec:simulation_validity}
 
+The preceding sections of this chapter have detailed the concrete engineering methodologies,
+operating system primitives, and dynamic manipulation techniques utilized to construct the
+Compiled-SIL framework. This final section provides a comprehensive validation of the Proof of
+Concept by directly correlating its software implementation with the theoretical system reduction
+model established in Chapter \ref{ch:conceptual_architecture}. 
+
+Specifically, it demonstrates how every conceptual abstraction is mapped to the active POSIX
+constructs, WebAssembly sandboxing, and inter-process communication mechanisms defined throughout
+this chapter. By evaluating these architectural mappings, this section verifies that the
+functional software environment strictly implements, satisfies, and respects the distributed
+cyber-physical behaviors demanded by the original embedded system.
+
+\subsection{The Virtual Node: Isolation and Hardware Concurrency}
+
+The conceptual model defined in Chapter \ref{ch:conceptual_architecture} establishes that the
+physical boundary of a microcontroller must be abstracted into an isolated software environment.
+To faithfully represent the internal dynamics of an embedded board, this model structurally
+divided the node into a central Execution Core and autonomous Virtual Peripherals. 
+
+\begin{itemize}
+    \item \textbf{ISA Abstraction and the Execution Core:}
+    The system reduction model mandated that the bare-metal firmware must be decoupled from its
+    target Instruction Set Architecture (ISA) via a Universal Intermediate Representation,
+    bypassing the need for cycle-accurate machine models. The implementation validates this
+    requirement by utilizing WebAssembly (Wasm) as the agnostic bridge. By compiling the original
+    firmware into Wasm and subsequently lowering it into host-native machine code via the WAMR
+    Ahead-of-Time (AOT) compiler (as detailed in \ref{subsec:execution_core_runtime}),
+    the framework successfully executes the unmodified application logic natively within a
+    dedicated Linux process, satisfying the execution mandate while inheriting the host kernel's
+    process-level isolation.
+    
+    \item \textbf{Memory Sandboxing and Zero-Copy Access:}
+    To replicate the flat, unsegmented physical address space of a microcontroller without
+    violating host-level virtual memory protections, the conceptual model required a contiguous
+    memory sandbox. The implementation realizes this by strictly confining the firmware's
+    execution within WAMR's linear memory. However, to satisfy the requirement that Virtual
+    Peripherals must be able to perform concurrent Direct Memory Access (DMA), the implementation
+    forcefully hijacks WAMR's default private heap allocation. By utilizing a custom allocator
+    to inject a pre-allocated POSIX shared memory block into the sandbox, the framework satisfies
+    the architectural mapping: the firmware remains securely isolated within its linear space,
+    while external peripheral processes are granted the required zero-copy read and write
+    capabilities.
+
+    \item \textbf{Hardware Concurrency and Peripheral Instantiation:}
+    The theoretical model stated that silicon co-processors must operate in true parallel with
+    the main CPU and support multiple modular instantiations without internal state collisions.
+    The Proof of Concept validates this through the plugin-based blueprint-deployment
+    architecture. By spawning each peripheral deployment as an autonomous, concurrent Linux
+    process (Section \ref{subsec:virtual_peripheral_runtime}), the simulator faithfully
+    replicates hardware-level concurrency. 
+
+    Crucially, by assigning these independent peripheral processes to the exact same OS Process Group
+    as the Execution Core, the implementation respects the lifecycle synchronization requirements of
+    a physical board. The orchestrator can synchronously pause and resume the entire distributed
+    node using standard POSIX signals, ensuring that while the components execute concurrently,
+    their macroscopic lifecycle remains strictly unified.
+\end{itemize}
+
+\subsection{The Execution Core: Semantic Restoration and Asynchronous Reactivity}
+
+Beyond the structural isolation of the node, the conceptual model identified two critical functional
+voids created by decoupling the firmware from its physical hardware: the semantic divergence caused
+by inert Memory-Mapped I/O (MMIO) and the total loss of asynchronous interrupt preemption. The
+implementation of the Execution Core resolves both requirements natively within the host process.
+
+\begin{itemize}
+    \item \textbf{Semantic Restoration via Live-Patching and State Orchestration:}
+        To restore functional hardware interactions without modifying the original source code, the
+        theoretical model proposed dynamic function interception. The implementation validates this
+        through its comprehensive live-patching pipeline (Section \ref{sec:variables}). By leveraging the native process
+        traceability of the Linux \texttt{procfs} interface, the orchestrator crosses the OS-level memory
+        isolation boundary to inject JIT-synthesized assembly trampolines directly over the original
+        function prologues. Coupled with the automated AST transformation provided by the
+        \lstinline|#[sim::board_function]| procedural macro, which safely neutralizes C-ABI signature
+        mutations, this architecture proves that hardware-dependent execution flows can be seamlessly
+        detoured to host-defined proxy logic. Furthermore, the requirement for deep data-state visibility
+        is satisfied by the extraction of compile-time DWARF metadata into a centralized shared memory
+        glossary (Section \ref{sec:variables}), allowing these proxy functions to accurately actuate the
+        sandboxed memory.
+
+    \item \textbf{Asynchronous Preemption and the Virtual Interrupt Controller}
+        The conceptual model also mandated a Virtual Interrupt Controller (VIC) to replace physical
+        IRQ lines and restore the event-driven control flow of the bare-metal application. The
+        Proof of Concept implements this through a highly optimized dual-thread concurrency model
+        (Section \ref{subsec:execution_core_runtime}). To prevent the synchronous firmware
+        loop from blocking hardware events, a dedicated IRQ Channel Reader thread operates in the
+        background, continuously polling IPC pipes for incoming signals. 
+
+        When a peripheral triggers an interrupt, the implementation bridges the gap between
+        software and hardware using host-level threading primitives. The internal VIC utilizes
+        async-signal-safe POSIX mechanisms, specifically \texttt{SIGPOLL} and \texttt{sigsuspend}, 
+        to instantly and safely freeze the WAMR execution environment. By dispatching the
+        preemption to a dynamically managed pool of worker threads evaluated through a strict
+        priority queue, the software seamlessly replicates the nested, preemptive
+        interrupt execution of physical silicon. This validates that asynchronous hardware
+        reactivity can be accurately and deterministically simulated using standard operating
+        system scheduling.
+\end{itemize}
+
+\subsection{The Virtual Bus: Macroscopic Topology and Distributed IPC}
+
+To elevate isolated microcontrollers into a cohesive cyber-physical system, the conceptual model
+required a macroscopic transport layer capable of replacing physical networking mediums (e.g.,
+CAN, UART, SPI) while preserving the architectural independence of each node. The implementation
+of the Virtual Bus (VBus) validates these macroscopic networking requirements.
+
+\begin{itemize}
+    \item \textbf{Lifecycle Independence and Transport Abstraction:}
+        The system reduction model established that a virtual bus must operate as a resilient,
+        independent medium that survives the suspension or reboot of individual compute nodes.
+        The implementation achieves this by decoupling the VBus deployment from the Virtual Board
+        process groups (Section \ref{subsec:virtual_bus_runtime}). By utilizing a structural
+        initializer that provisions transport-agnostic OS primitives (such as host-level TCP/IP
+        or Unix Domain Sockets) without requiring a continuous compute loop, the framework ensures
+        the network topology remains active and autonomous, perfectly mirroring the physical
+        resilience of a copper wire.
+
+    \item \textbf{Distributed IPC and Dynamic Interface Provisioning:}
+        To faithfully represent distributed communication without hardcoding network complexity
+        into the peripheral logic, the model mandated an abstracted Inter-Process Communication (IPC)
+        backbone. The Proof of Concept validates this through dynamic interface injection. During
+        the initialization phase, the orchestrator provisions a globally accessible Virtual Method
+        Table (\texttt{VrotBusVtable}) directly into the peripheral's \texttt{VrotPE} interface.
+        This standardized C-ABI serves as a "virtual cable," allowing peripherals to seamlessly
+        route payloads using unified \texttt{read\_f} and \texttt{write\_f} commands while remaining
+        entirely agnostic to the underlying host routing mechanics.
+
+    \item \textbf{Inter-Node Isolation and Topological Validation:}
+        Finally, the theoretical model required that distinct boards exchange data without
+        compromising their strict OS-level memory isolation. The implementation satisfies this by
+        allocating a dedicated POSIX shared memory block specifically for the VBus's internal state.
+        Data transfer between distinct virtual boards occurs exclusively through this shared VBus
+        memory layer, guaranteeing that independent nodes never directly access each other's private
+        execution sandboxes. Furthermore, by enforcing connection limits within the transport
+        layer's manifest (e.g., strictly limiting a P2P UART bus to two endpoints), the
+        implementation actively validates and enforces physically accurate network topologies across
+        the distributed simulation.
+\end{itemize}
