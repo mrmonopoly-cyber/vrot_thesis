@@ -13,7 +13,7 @@ challenges defined in Chapter \ref{ch:conceptual_architecture}.
 Because these deployments are structurally decoupled from the Execution Core, they act as 
 independent software applications running concurrently alongside the firmware sandbox. Their 
 sole mechanism for interacting with the simulated microcontroller is the \texttt{VrotPE} 
-C-ABI boundary (\texttt{hw\_interface}). By consuming this standardized interface, the 
+C-ABI boundary (\texttt{hw\_interface}). By using this standardized interface, the 
 peripheral abstracts its complex OS-level logic away from the Execution Core, bridging the 
 stateless blueprint requirements with active runtime behavior.
 

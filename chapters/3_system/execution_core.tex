@@ -30,8 +30,8 @@ The core is structurally divided into the following two threads:
         \end{itemize}
 
     \item \textbf{IRQ Channel Reader Thread:}\\
-        Because the main thread is continuously occupied executing the firmware's \texttt{while(1)} 
-        super-loop, it cannot actively poll for incoming asynchronous events without introducing 
+        Because the main thread may be continuously occupied,
+        it cannot actively poll for incoming asynchronous events without introducing 
         unrealistic latency. To resolve this, the Execution Core spawns a secondary, concurrent 
         thread dedicated exclusively to monitoring hardware signals. The IRQ Channel Reader 
         operates continuously in the background, listening on the core's input channels for 
@@ -42,6 +42,7 @@ The core is structurally divided into the following two threads:
 \end{enumerate}
 
 \centerimage{execution_core}{General Scheme of the execution core}
+\vspace{3em}
 
 Within the Execution Core's main thread, the primary initialization task is configuring the 
 WebAssembly Micro Runtime (WAMR) sandbox. However, establishing this execution environment exposes 
@@ -88,10 +89,7 @@ the firmware remains confined within WAMR's boundaries, while seamlessly allowin
 Peripheral processes to map, read, and write directly to that exact same memory block.
 
 \centerimage{wamr_linear_memory}{General Scheme Wamr allocation hijacking}
-
-\newpage
-
-\paragraph*{Virtual Interrupt Controller (VIC) and POSIX Preemption: \\}
+\vspace{3em}
 
 While the firmware executes synchronously within the WAMR sandbox, the Execution Core must
 simultaneously handle asynchronous hardware interrupts emitted by attached Virtual Peripherals.
@@ -158,7 +156,6 @@ state, the Dispatcher safely signals the originally preempted thread to resume e
 where it was interrupted.
 
 \centerimage{vic}{VIC Scheme}
-
 \vspace{3em}
 
 The structural components detailed throughout this section, the dual-thread concurrency model, 

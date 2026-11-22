@@ -62,6 +62,10 @@ challenges:
         in real-time, bridging control-flow interception with data-state visibility.
 \end{enumerate}
 
+The remainder of this section details how the framework systematically resolves each of these four
+architectural challenges, beginning with the foundational requirement of mapping high-level
+variables to precise memory coordinates.
+
 \subsection{Variable Localization and Offset Mapping}
 
 In a physical microcontroller, the compilation and linking process assigns fixed, absolute RAM
@@ -281,4 +285,4 @@ in unison to completely bridge the physical hardware gap.
 
 The next and final section of this chapter provides a comprehensive validation of the framework.
 It describes how this concrete software implementation directly implements, satisfies, and respects
-the model defined in Chapter 2. 
+the model defined in Chapter \ref{ch:conceptual_architecture}. 
