@@ -48,9 +48,25 @@ remainder of this chapter is organized as follows:
 \begin{itemize}
     \item \textbf{Plugin Structure (Section \ref{sec:plugin_structure}):} Establishes the 
         foundation of the framework's modularity, detailing the structural anatomy, configuration 
-        manifests, and shared object requirements for each of the three foundational components 
+        manifests, and shared library requirements for each of the three foundational components 
         (Board, Peripheral, and Bus).
+        
     \item \textbf{Simulation Structure (Section \ref{sec:simulation_structure}):} Defines the 
         overarching architecture of the simulation environment, and how each runtime element 
         is defined and represented within the orchestrator.
+        
+    \item \textbf{Live-Patching Through Inline Hook (Section \ref{sec:live_patching}):} 
+        Details the dynamic control-flow manipulation mechanisms, explaining how the framework 
+        intercepts inert hardware routines at runtime and redirects execution to host-defined 
+        proxy functions without modifying the original firmware source code.
+        
+    \item \textbf{Variable Localization and State Orchestration (Section \ref{sec:variables}):} 
+        Explores the data-state visibility architecture, illustrating how embedded compilation 
+        metadata and centralized memory mapping allow the overarching orchestrator and autonomous 
+        peripheral processes to actively locate, read, and mutate the sandboxed firmware's internal state.
+        
+    \item \textbf{Simulation Validity (Section \ref{sec:simulation_validity}):} 
+        Concludes the chapter by evaluating the functional Proof of Concept against the system reduction 
+        model, providing a comprehensive validation of how this concrete software implementation directly 
+        implements, satisfies, and respects the theoretical architecture established in Chapter \ref{ch:conceptual_architecture}.
 \end{itemize}
