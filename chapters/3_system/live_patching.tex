@@ -260,7 +260,7 @@ achieve this, the simulation framework incorporates a minimal, internal Just-In-
 assembler tailored for the host architecture (e.g., \texttt{x86\_64}).
 
 When a substitution command is issued via the simulation script, the orchestrator utilizes this
-JIT assembler to dynamically synthesize a machine-code payload, the trampoline, at runtime.
+JIT assembler to dynamically synthesize a machine-code payload---the trampoline---at runtime.
 For a standard function redirection, the generated assembly consists of two precise instructions:
 a \texttt{mov} instruction that loads the 64-bit absolute memory address of the proxy function
 (extracted from the generated \texttt{MarkedFun} structure) into a volatile hardware register,
@@ -301,6 +301,25 @@ This short-circuit mechanism allows the firmware to query the mocked hardware st
 return to its calling function. It resolves the hardware memory read cleanly and efficiently,
 without the execution flow ever leaving the isolated Execution Core process to execute
 host-defined proxy logic.
+
+\vspace{1em}
+
+While dynamic trampoline generation provides robust execution redirection, this architecture
+inherently introduces a strict spatial limitation regarding the size of the target firmware functions.
+Because the WAMR AOT compiler packs translated machine code contiguously within the executable
+memory space, the original hardware routine must possess a byte footprint at least as large as
+the injected JIT payload. 
+
+For a full 64-bit function redirection, the assembly trampoline (the \texttt{movabs} instruction 
+containing the 8-byte address, followed by the \texttt{jmp} instruction) typically requires 
+12 bytes of memory. If the firmware attempts to hook a highly optimized, single-instruction 
+function (e.g., a simple getter routine that compiles to only 4 bytes), injecting the 12-byte 
+payload will inevitably overflow the function's structural boundaries. This overflow silently 
+overwrites the prologue of the sequentially adjacent function in memory, leading to fatal 
+instruction corruption and immediate process crashes when that adjacent function is later invoked. 
+Consequently, developers must ensure that targeted hardware routines are sufficiently large to 
+safely absorb the trampoline, or rely on smaller short-circuit primitives (which require fewer 
+bytes) when patching small functions.
 
 \centerimage{jit}{AST transformation of a proxy function via procedural macros}
 \vspace{1em}
