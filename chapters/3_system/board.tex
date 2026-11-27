@@ -1,38 +1,59 @@
 \subsection{Board Plugin}\label{subsec:board_plugin}
-The Board plugin serves as the central hub of the simulated node. It encapsulates the execution 
-logic and dictates the overarching hardware topology required by the target firmware 
+
+The Board plugin serves as the central component of a simulated
+node. It defines the firmware execution environment and declares
+the hardware topology required by the target firmware
 \cite{szyperski2002component}.
 
 \vspace{1em}
 
-When authoring a Board plugin, the developer must provide a \texttt{config.cfg} manifest 
-that defines the foundational infrastructure of the simulated microcontroller. A valid 
-board manifest mandates the following categories:
+When authoring a Board plugin, the developer must provide a
+\texttt{config.cfg} manifest describing the foundational
+configuration of the simulated microcontroller. A valid Board
+manifest must define the following categories:
 
 \begin{itemize}
-    \item \textbf{\texttt{\%PKG\_TYPE}:} As established, this category must strictly 
-        contain the value \texttt{Board}, ensuring the orchestrator identifies the archive 
-        as the apex of the dependency chain.
-    \item \textbf{\texttt{\%NAME} and \texttt{\%ENTRIES}:} These categories assign a 
-        unique global identifier to the board (e.g., \texttt{power\_board}) and explicitly 
-        declare the entry point function of the compiled firmware (e.g., \texttt{board\_main}). 
-    \item \textbf{\texttt{\%IRQ\_HANDLERS}:} To prepare the Virtual Interrupt Controller (VIC), 
-        this category lists the specific firmware Interrupt Service Routines (e.g., 
-        \texttt{SysTick\_Handler}). This metadata is required to correctly route asynchronous 
-        hardware interrupts into the firmware's execution flow.
-    \item \textbf{\texttt{\%MEM\_SIZE}:} This category defines the total footprint of the 
-        linear memory space (e.g., \texttt{4 GB}).
-    \item \textbf{\texttt{\%PERIPHERALS}:} This acts as the structural dependency list. 
-        It maps local internal identifiers (e.g., \texttt{SysTimer}) to specific Peripheral 
-        plugin blueprints (e.g., \texttt{rtc\_timer}), dictating which hardware co-processors 
-        must be provisioned alongside the core.
-    \item \textbf{\texttt{\%PERIPHERALS\_IRQ\_LINKS}:} This category defines the 
-        asynchronous hardware wiring. It establishes how the interrupt output lines of the 
-        instantiated peripherals physically route to the input lines of the board's VIC 
-        (e.g., \texttt{SysTimer = 0:0}).
+    \item \textbf{\texttt{\%PKG\_TYPE}:} This category must contain
+        the value \texttt{Board}, allowing the orchestrator to
+        identify the plugin's architectural role.
+
+    \item \textbf{\texttt{\%NAME} and \texttt{\%ENTRIES}:} These
+        categories specify the Board's identifier (e.g.,
+        \texttt{power\_board}) and the entry-point function of the
+        compiled firmware (e.g., \texttt{board\_main}),
+        respectively.
+
+    \item \textbf{\texttt{\%IRQ\_HANDLERS}:} This category lists
+        the firmware Interrupt Service Routines (ISRs), such as
+        \texttt{SysTick\_Handler} and \texttt{HAL\_IncTick},
+        that can be invoked in response to virtual hardware
+        interrupts. The orchestrator uses this metadata to
+        associate interrupt requests with the corresponding
+        firmware handlers.
+
+    \item \textbf{\texttt{\%MEM\_SIZE}:} This category specifies
+        the size of the fixed linear-memory region preallocated
+        for the firmware instance (e.g., \texttt{4 GB}).
+
+
+    \item \textbf{\texttt{\%PERIPHERALS}:} This category declares
+        the Board's Peripheral dependencies. It maps local
+        identifiers (e.g., \texttt{SysTimer}) to the names of
+        Peripheral plugin blueprints (e.g., \texttt{rtc\_timer}),
+        identifying the hardware components to be instantiated
+        alongside the Board.
+
+    \item \textbf{\texttt{\%PERIPHERALS\_IRQ\_LINKS}:} This
+        category describes the interrupt routing between
+        instantiated peripherals and the Board's Virtual
+        Interrupt Controller (VIC). Each entry associates a
+        peripheral-local interrupt line with a Board interrupt
+        line (e.g., \texttt{SysTimer = 0:0}).
 \end{itemize}
 
-Here is an example of a \texttt{config.cfg} for a Board plugin:
+The following listing shows an example of a Board
+\texttt{config.cfg} manifest:
+
 \begin{lstlisting}[style=cfgstyle, caption={Standard Board configuration manifest (\texttt{.cfg})}, label={lst:board_config}]
 # Type of the pkg
 %PKG_TYPE
@@ -68,48 +89,78 @@ SysTimer = 0:0
 
 \vspace{1em}
 
-While the configuration manifest dictates the macroscopic hardware topology, the accompanying 
-shared object encapsulates the active execution logic of the target firmware. The
-shared object is authored as a highly specialized WebAssembly Ahead-of-Time (\texttt{.aot}) binary.
+While the manifest defines the Board's hardware topology and
+configuration, the associated \texttt{lib.so} package element
+contains the compiled firmware in WAMR's Ahead-of-Time (AOT)
+format. Although the file is named \texttt{lib.so} within the
+plugin archive, its contents are a WAMR AOT module rather than
+a conventional Linux shared library.
 
-To safely execute the bare-metal firmware within the host operating system, the framework 
-first compiles the source code into WebAssembly (Wasm) \cite{haas2017bringing}. By definition, 
-Wasm enforces a strict Harvard architecture, securely isolating all direct memory accesses 
-within a dedicated, contiguous linear memory space \cite{patterson2013computer}. This 
-compilation step inherently neutralizes absolute hardware pointers, translating the firmware's 
-memory allocations into relative offsets that operate safely within the virtual memory protections 
-of the host kernel \cite{silberschatz2018operating}.
+The firmware is first compiled from its source code into
+WebAssembly (Wasm) \cite{haas2017bringing}. WebAssembly provides
+a sandboxed execution model in which memory accesses are
+restricted to explicitly defined linear memory regions.
+Consequently, firmware code cannot directly access arbitrary
+host memory through ordinary Wasm memory instructions. This
+property provides the basis for executing firmware originally
+written for a bare-metal environment without granting it
+unrestricted access to the host process address space.
 
-However, while WebAssembly provides the necessary memory sandbox, its abstract bytecode 
-format is fundamentally incompatible with the host's native Instruction Set Architecture 
-(ISA). To resolve this, the framework utilizes an Ahead-of-Time (AOT) compiler to translate 
-the Wasm Intermediate Representation entirely into native host machine code (Linux amd64) 
-\cite{aho2007compilers}. 
+However, WebAssembly bytecode is not directly executable by
+the host processor. To generate code for the target host
+architecture, the framework uses an Ahead-of-Time (AOT)
+compilation step. The WAMR compiler, \texttt{wamrc}, translates
+the Wasm module into host-specific native machine code
+\cite{aho2007compilers}. The resulting AOT module is then
+loaded and executed by the WAMR runtime within the isolated
+Execution Core.
 
-This specialized AOT shared object provides two critical architectural guarantees:
+The use of AOT compilation is relevant to two aspects of the
+framework's implementation:
+
 \begin{enumerate}
-    \item \textbf{Direct Execution Bridging:} Because the firmware is instantiated in memory 
-        as standard native machine code rather than abstract bytecode, it aligns perfectly 
-        with the orchestrator's ISA domain. This allows the simulator to seamlessly apply 
-        traditional binary interception techniques (inline hooking) to redirect hardware-dependent 
-        firmware calls to custom logic \cite{hunt1999detours}.
-    \item \textbf{Metadata Preservation:} For the orchestrator to perform host-level state 
-        introspection (reading and writing to specific firmware variables), it must know their 
-        exact relative offsets within the linear memory sandbox. The AOT compiler is strictly 
-        configured to forcefully preserve the DWARF \texttt{.debug\_info} section \cite{dwarf2017standard} 
-        from the original Wasm module and embed it into the final \texttt{.aot} binary.
+    \item \textbf{Native-Code Interception:} The AOT compilation
+        process produces native machine code for the host
+        architecture. This allows the framework to apply
+        binary-level interception techniques to selected
+        firmware functions at runtime. In particular, the
+        implementation patches the loaded AOT code using inline
+        hooks to redirect hardware-dependent operations to
+        corresponding simulation logic
+        \cite{hunt1999detours}. The interception mechanism
+        therefore operates on the native code generated by the
+        AOT compiler, rather than directly on the original Wasm
+        bytecode.
+
+    \item \textbf{Debug Metadata Preservation:} The framework
+        requires information about firmware symbols and their
+        memory locations to support runtime state
+        introspection. To provide this information, the AOT
+        compilation process is configured to preserve the
+        DWARF debugging information, including the
+        \texttt{.debug\_info} section, from the original Wasm
+        module in the resulting AOT artifact
+        \cite{dwarf2017standard}. The framework uses this
+        metadata to resolve firmware variables and their
+        locations within the preallocated linear-memory region.
+
 \end{enumerate}
 
-For the concrete implementation of this POC, the WebAssembly Micro Runtime (WAMR) 
-\cite{wamr2021} and its LLVM-backed compiler (\texttt{wamrc}) are utilized to generate and 
-execute these specialized \texttt{.aot} shared objects. By providing granular control over 
-binary section preservation, WAMR ensures the final plugin archive retains both the native 
-execution speed required for dynamic hooking and the metadata necessary for runtime introspection.
+For the implementation of this Proof of Concept (PoC), the
+WebAssembly Micro Runtime (WAMR) \cite{wamr2021} and its
+LLVM-based AOT compiler, \texttt{wamrc}, are used to generate
+and execute the firmware modules. This toolchain provides the
+host-native code generation required by the inline-hooking
+mechanism, while its debugging-information support supplies
+metadata used for runtime variable introspection.
 
 \vspace{1em}
 
-While the Board plugin establishes the isolated execution core and dictates the macroscopic 
-hardware topology, it relies on external co-processors to actually interface with the 
-simulated environment. As declared within the board's \texttt{\%PERIPHERALS} configuration, 
-these dependent co-processors are encapsulated within distinct Peripheral plugins, which serve 
-as the intermediary bridge between the execution core and the overarching network.
+While the Board plugin establishes the firmware execution
+environment and declares the node's hardware topology, it
+does not implement the behavior of the attached hardware
+components itself. Instead, it relies on external
+co-processors declared in the \texttt{\%PERIPHERALS} category.
+These components are packaged as distinct Peripheral plugins
+and provide the intermediary between the firmware execution
+environment and the simulated hardware infrastructure.

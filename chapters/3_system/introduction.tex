@@ -1,82 +1,96 @@
 \label{par:implementation_intro}
-Chapter \ref{ch:conceptual_architecture} established the theoretical architecture for reducing a 
-physically constrained embedded network into a software-defined distributed system. This chapter 
-translates that conceptual model into a functional Proof of Concept (POC). It details the concrete 
-engineering methodologies, technologies, and operating system primitives utilized to realize the 
-execution core, the virtual peripherals, and the virtual bus (VBus).
 
-The implementation of this framework is engineered primarily in the \textbf{Rust} systems 
-programming language and targets an \textbf{amd64 Linux} host environment, hereafter referred to as 
-Linux. 
-By targeting Linux, the framework extensively leverages native POSIX constructs,
-specifically POSIX shared memory, process groups, and inter-process signals, to enforce the isolation, 
-memory sharing, and orchestration mandates defined in the system reduction model.
+Chapter~\ref{ch:conceptual_architecture} established the theoretical
+architecture for reducing a physically constrained embedded network
+into a software-defined distributed system. This chapter translates
+that conceptual model into a functional Proof of Concept (PoC). It
+describes the engineering methodologies, technologies, and operating
+system primitives used to implement the Execution Core, the Virtual
+Peripherals, and the Virtual Bus (VBus).
 
-At a high level, this implementation realizes the modularity of the framework through a strict 
-plugin-based architecture. Every major conceptual component, whether a Board, a Peripheral, or a Bus, 
-is packaged and distributed as a standardized plugin archive.
-Each archive encapsulates a configuration manifest defining the component's infrastructural 
-requirements, alongside a compiled Shared Object containing its active execution logic.
-This standardized plugin topology allows the central orchestrator to dynamically construct and link 
-the distributed simulation environment entirely at runtime.
+The framework is implemented primarily in the \textbf{Rust} systems
+programming language and targets an \textbf{x86-64 Linux} host
+environment. By targeting Linux, the implementation leverages native
+POSIX mechanisms, including POSIX shared memory, process groups, and
+inter-process signals, to support the isolation, memory sharing, and
+lifecycle coordination requirements defined by the system reduction
+model.
+
+At a high level, the framework realizes its modularity through a
+plugin-based architecture. Each major component, namely a Board, a
+Peripheral, or a Bus, is packaged and distributed as a standardized
+plugin archive. These packages contain a configuration manifest
+describing the component's requirements and interfaces, together with
+the compiled shared library implementing its runtime logic. This
+standardized packaging scheme allows the central orchestrator to
+dynamically load and integrate the components when constructing the
+simulation environment.
 
 \vspace{1em}
 
-The framework utilizes the LLVM compiler infrastructure 
-to process C and C++ bare-metal sources. As defined in Section \ref{subsec:execution_core}, 
-target-specific compiler extensions and missing hardware linker symbols are successfully neutralized 
-during the build phase via header injection and stub generation. 
+The framework utilizes the LLVM compiler infrastructure to process
+bare-metal firmware written in C and C++. As discussed in
+Section~\ref{subsec:execution_core}, target-specific compiler
+extensions and unresolved hardware-related linker symbols are
+addressed during the build process through header injection and stub
+generation.
 
-However, the full neutralization of inline assembly requires developing a custom fork 
-of the LLVM compiler front-end to intercept target-specific instructions.
-The development of a custom compiler front-end falls outside the scope of this thesis.
-Consequently, for the purposes of this POC implementation, problematic inline assembly 
-instructions within the target firmware have been manually commented out. 
-This constraint allows the thesis to show the runtime architecture, memory 
-models, and distributed orchestration mechanics without being blocked by complex compiler engineering.
+However, handling all forms of target-specific inline assembly would
+require additional modifications to the compiler frontend. Developing
+such a customized compiler frontend falls outside the scope of this
+thesis. Consequently, in the current Proof of Concept, problematic
+inline assembly instructions in the target firmware are manually
+commented out before compilation. This limitation allows the
+implementation to focus on the runtime architecture, memory model,
+and distributed orchestration mechanisms without requiring the
+development of a custom compiler toolchain.
 
 \paragraph*{Programmatic Orchestration and Chapter Structure}
-The Compiled-SIL framework is not designed as a monolithic desktop application; rather, 
-it is exposed as a programmatic software library. The intended use of the framework requires 
-the developer to author a host application (a simulation script) that imports this orchestrator API 
-to programmatically construct, link, and control the distributed environment.
 
-To comprehensively detail how this orchestrator translates API commands into active operating 
-system constructs, this chapter adopts a top-down structural approach. Specifically, the 
-remainder of this chapter is organized as follows:
+The Compiled-SIL framework is not designed as a monolithic desktop
+application. Instead, it is exposed as a programmatic software
+library. To use the framework, a developer authors a host application,
+referred to as a simulation script, which imports the orchestrator API
+to construct, configure, and control the distributed simulation
+environment.
+
+To explain how the orchestrator translates API operations into
+concrete operating system constructs, this chapter adopts a
+top-down structural approach. The remainder of the chapter is
+organized as follows:
 
 \begin{itemize}
-    \item \textbf{Plugin Structure (Section \ref{sec:plugin_structure}):} Establishes the 
-        foundation of the framework's modularity, detailing the structural anatomy, configuration 
-        manifests, and shared library requirements for each of the three foundational components 
-        (Board, Peripheral, and Bus).
-        
-    \item \textbf{Simulation Structure (Section \ref{sec:simulation_structure}):} Defines the 
-        overarching architecture of the simulation environment, and how each runtime element 
-        is defined and represented within the orchestrator.
-        
-    \item \textbf{Live-Patching Through Inline Hook (Section \ref{sec:live_patching}):} 
-        Details the dynamic control-flow manipulation mechanisms, explaining how the framework 
-        intercepts inert hardware routines at runtime and redirects execution to host-defined 
-        proxy functions without modifying the original firmware source code.
-        
-    \item \textbf{Variable Localization and State Orchestration (Section \ref{sec:variables}):} 
-        Explores the data-state visibility architecture, illustrating how embedded compilation 
-        metadata and centralized memory mapping allow the overarching orchestrator and autonomous 
-        peripheral processes to actively locate, read, and mutate the sandboxed firmware's internal state.
-        
-    \item \textbf{Simulation Validity (Section \ref{sec:simulation_validity}):} 
-        Concludes the chapter by evaluating the functional Proof of Concept against the system reduction 
-        model, providing a comprehensive validation of how this concrete software implementation directly 
-        implements, satisfies, and respects the theoretical architecture established in Chapter \ref{ch:conceptual_architecture}.
+    \item \textbf{Plugin Structure (Section \ref{sec:plugin_structure}):}
+        Introduces the foundation of the framework's modularity,
+        describing the structure of plugin packages, their
+        configuration manifests, and their shared library requirements
+        for the three foundational component types: Board, Peripheral,
+        and Bus.
 
-    \item \textbf{Demonstration of the Proposed Solution (Section \ref{sec:solution_demonstration}):}
-        Presents an experimental demonstration of the proposed Compiled-SIL
-        framework through a concrete simulation scenario. It describes the
-        implemented system, its configuration, and its execution, presenting
-        the observed results as evidence that the framework can be used to
-        instantiate and execute a distributed embedded system. The
-        experiment shows the interaction between virtual boards,
-        peripherals, and communication infrastructure, supporting the
-        feasibility and functional operation of the proposed solution.
+    \item \textbf{Simulation Structure (Section \ref{sec:simulation_structure}):}
+        Describes the overall architecture of the simulation
+        environment and explains how its runtime elements are
+        represented and managed by the orchestrator.
+
+    \item \textbf{Live-Patching Through Inline Hook (Section \ref{sec:live_patching}):}
+        Details the dynamic control-flow manipulation mechanisms
+        through which the framework intercepts hardware-dependent
+        firmware routines and redirects execution to host-defined
+        proxy functions without modifying the original firmware
+        source code.
+
+    \item \textbf{Variable Localization and State Orchestration
+        (Section \ref{sec:variables}):}
+        Examines how compilation metadata and centralized memory
+        mapping enable the orchestrator and autonomous peripheral
+        processes to locate, access, and modify the internal state
+        of the firmware execution environment.
+
+    \item \textbf{Simulation Validity (Section \ref{sec:simulation_validity}):}
+        Concludes the chapter by examining how the implemented
+        framework corresponds to the system reduction model.
+        This section combines an analysis of the implementation
+        mechanisms with an experimental demonstration to provide
+        evidence of the feasibility and functional operation of
+        the proposed architecture.
 \end{itemize}

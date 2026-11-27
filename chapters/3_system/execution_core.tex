@@ -1,196 +1,315 @@
 \subsection{Execution Core}\label{subsec:execution_core_runtime}
-The Execution Core serves as the computational heart of the Virtual Board, responsible for 
-executing the unmodified bare-metal target firmware within a secure environment while 
-reproducing the hardware execution semantics of the target microcontroller. 
 
-At the operating system level, the orchestrator instantiates each Execution Core as a 
-dedicated Linux process. This process separation satisfies the framework's strict 
-inter-node isolation requirement, ensuring that memory corruption or crashes within one 
-board's firmware cannot propagate to other simulated nodes. 
+The Execution Core is the central computational component
+of a Virtual Board. It is responsible for executing the
+target firmware within a WebAssembly sandbox and providing
+the runtime mechanisms required to interact with the
+simulated hardware environment.
 
-Internally, this Linux process is architected around a dual-thread concurrency model to 
-efficiently handle both synchronous firmware execution and asynchronous hardware events. 
-The core is structurally divided into the following two threads:
+At the operating-system level, the orchestrator instantiates
+each Execution Core as a dedicated Linux process. This
+process separation provides isolation between Virtual
+Boards, preventing ordinary memory accesses within one
+Execution Core from directly affecting the private memory
+of another. Communication and selected memory sharing
+between components are instead established explicitly
+through the framework's IPC and shared-memory mechanisms.
+
+Internally, the Execution Core follows a dual-thread
+architecture to separate synchronous firmware execution
+from the reception of asynchronous hardware events. Its
+two primary threads are:
 
 \begin{enumerate}
     \item \textbf{Main Thread (Sandbox and VIC):}\\
-        The primary thread is responsible for the synchronous execution of the simulated 
-        hardware. It simultaneously hosts two critical subsystems:
+        The main thread is responsible for firmware
+        execution and hosts two principal subsystems:
+
         \begin{itemize}
-            \item \textit{The Firmware Sandbox:} This subsystem runs the embedded instance of the 
-                WebAssembly Micro Runtime (WAMR) \cite{wamr2021}. It executes the Ahead-of-Time 
-                (AOT) compiled firmware natively on the host processor, strictly confining all 
-                memory operations within the allocated linear memory sandbox.
-            \item \textit{The Virtual Interrupt Controller (VIC):} Residing alongside the sandbox, 
-                the VIC emulates the nested vectored interrupt logic of a physical microcontroller. 
-                Because it operates on the same thread as the sandbox, the VIC can safely and 
-                instantaneously preempt the firmware's execution flow, push the virtual CPU 
-                context, and invoke the appropriate Interrupt Service Routine (ISR) when a 
-                hardware interrupt is triggered.
+            \item \textit{Firmware Sandbox:} This subsystem
+                embeds the WebAssembly Micro Runtime (WAMR)
+                \cite{wamr2021}, which loads and executes
+                the Ahead-of-Time (AOT) compiled firmware
+                on the host processor. The firmware's
+                WebAssembly memory accesses are confined
+                to its configured linear-memory region,
+                subject to the WebAssembly execution model
+                and the runtime's memory-management
+                mechanisms.
+
+            \item \textit{Virtual Interrupt Controller (VIC):}
+                The VIC manages the software representation
+                of hardware interrupts and their dispatch
+                to firmware Interrupt Service Routines
+                (ISRs). It coordinates interrupt priorities
+                and the execution of ISR workers, allowing
+                the framework to reproduce selected
+                interrupt-handling and nesting behaviors
+                without requiring cycle-accurate CPU
+                emulation.
         \end{itemize}
 
     \item \textbf{IRQ Channel Reader Thread:}\\
-        Because the main thread may be continuously occupied,
-        it cannot actively poll for incoming asynchronous events without introducing 
-        unrealistic latency. To resolve this, the Execution Core spawns a secondary, concurrent 
-        thread dedicated exclusively to monitoring hardware signals. The IRQ Channel Reader 
-        operates continuously in the background, listening on the core's input channels for 
-        Interrupt Request (IRQ) signals emitted by attached Virtual Peripherals. When an incoming 
-        IRQ is detected, this thread reads the request and safely forwards the interrupt payload 
-        across the thread boundary to the VIC on the main thread, triggering the preemption of 
-        the firmware sandbox.
+        The second thread is dedicated to receiving
+        asynchronous interrupt requests from attached
+        Virtual Peripherals. It performs blocking reads
+        on the Execution Core's IPC input channels,
+        avoiding the need for the main firmware thread
+        to poll continuously for incoming events.
+        When an interrupt request arrives, the reader
+        extracts its payload, such as the requested IRQ
+        line, and forwards it to the VIC for subsequent
+        dispatch.
 \end{enumerate}
 
-\centerimage{execution_core}{General Scheme of the execution core}
+\centerimage{execution_core}{General scheme of the Execution Core}
 \vspace{3em}
 
-Within the Execution Core's main thread, the primary initialization task is configuring the 
-WebAssembly Micro Runtime (WAMR) sandbox. However, establishing this execution environment exposes 
-a critical architectural conflict regarding memory ownership and inter-process visibility.
+Within the main thread, one of the primary initialization
+tasks is configuring the WAMR execution environment.
+This introduces an important memory-management
+requirement: the firmware's linear memory must be
+accessible to the Virtual Peripheral processes that
+interact with it.
 
-By default, when WAMR instantiates a compiled WebAssembly module, the runtime automatically 
-allocates the required linear memory buffer on its own private heap. While this default behavior 
-is sufficient for isolated applications, it fundamentally breaks the framework's distributed 
-architecture. If the linear memory resides in a private heap allocation, the autonomous Virtual 
-Peripherals, which operate as entirely separate Linux processes, cannot access it. Without a 
-shared address space, the zero-copy memory mapping required by the Peripherals to simulate Direct 
-Memory Access (DMA) and shared buffers becomes impossible.
+By default, WAMR manages the memory required by an
+instantiated WebAssembly module through its own
+allocation mechanisms. If the firmware's linear memory
+were allocated exclusively from the Execution Core's
+private process heap, other Linux processes would not
+be able to access the same memory region directly.
+Consequently, the shared-memory access required by
+the Peripheral architecture could not be established
+through ordinary process-local pointers.
 
-To resolve this, the framework must forcefully seize control of the sandbox's memory allocation 
-process. The linear memory must be a pre-allocated POSIX shared memory block, whose exact capacity 
-is dictated by the \texttt{\%MEM\_SIZE} parameter previously extracted from the Board plugin's 
-manifest (e.g., \texttt{4 GB}), that is injected into the runtime, rather than privately allocated 
-by the runtime itself.
+To address this requirement, the framework creates a
+POSIX shared-memory region whose configured size is
+obtained from the Board manifest's \texttt{\%MEM\_SIZE}
+category. This region provides the backing memory for
+the firmware's WebAssembly linear memory. Rather than
+using a private allocation for this region, the framework
+supplies the shared-memory allocation to WAMR through
+its custom allocator interface.
 
-To achieve this memory injection, the framework leverages WAMR's custom allocator interface. 
-During the runtime initialization phase on the main thread, the orchestrator overrides the 
-default memory management routines by passing a custom allocator structure containing pointers to 
-custom \texttt{malloc}, \texttt{realloc}, and \texttt{free} hooks.
+The custom allocator is configured during runtime
+initialization by providing replacement memory-management
+functions, including \texttt{malloc}, \texttt{realloc},
+and \texttt{free} hooks. These functions distinguish
+between allocations requested for WAMR's internal
+runtime structures and allocations intended for the
+WebAssembly linear memory.
 
-When WAMR begins instantiating the module, it invokes this custom \texttt{malloc} function, 
-passing a usage flag indicating the specific purpose of the requested memory. The orchestrator 
-intercepts these requests to split the memory domains:
+When WAMR requests memory through the custom
+\texttt{malloc} callback, the framework examines the
+allocation-purpose flag supplied with the request.
+The allocation is then handled according to its purpose:
 
 \begin{itemize}
-    \item \textbf{Runtime Control Structures (\texttt{Alloc\_For\_Runtime}):} If WAMR requests memory 
-        for its internal tracking or execution state, the orchestrator delegates the request to the 
-        standard Linux OS \texttt{malloc}, allowing WAMR to safely allocate these private structures 
-        on the process's standard heap.
-    \item \textbf{Firmware Sandbox (\texttt{Alloc\_For\_LinearMemory}):} If the usage flag indicates 
-        the memory is strictly for the WebAssembly linear sandbox, the orchestrator bypasses standard 
-        allocation. It verifies that the runtime's requested size does not exceed the footprint defined 
-        by the board's \texttt{\%MEM\_SIZE} capacity. Once verified, it returns the raw pointer to 
-        the globally pre-allocated shared memory segment.
+    \item \textbf{Runtime Control Structures
+        (\texttt{Alloc\_For\_Runtime}):} When the
+        allocation is intended for WAMR's internal
+        runtime structures, the custom allocator
+        delegates the request to the standard Linux
+        \texttt{malloc}. These allocations therefore
+        remain private to the Execution Core process.
+
+    \item \textbf{Firmware Linear Memory
+        (\texttt{Alloc\_For\_LinearMemory}):} When the
+        allocation is intended for the WebAssembly
+        linear memory, the framework checks that the
+        requested size does not exceed the capacity
+        specified by the Board's \texttt{\%MEM\_SIZE}
+        parameter. If the request is within this
+        capacity, the allocator returns the base
+        address of the preallocated shared-memory
+        region. It does not allocate a separate
+        subregion corresponding to the requested
+        size; WAMR receives the base of the configured
+        region even when its request is smaller than
+        the available capacity.
 \end{itemize}
 
-By selectively hijacking the linear memory allocation, the framework successfully tricks WAMR 
-into using a globally shared memory space as its strict execution sandbox. This guarantees that 
-the firmware remains confined within WAMR's boundaries, while seamlessly allowing isolated 
-Peripheral processes to map, read, and write directly to that exact same memory block.
+Through this allocation mechanism, the preallocated
+POSIX shared-memory region serves as the backing
+storage for the firmware's linear memory. The Board
+exposes this memory region, while each associated
+Virtual Peripheral is provided only with a limited
+set of pointers to selected locations within it.
+These pointers are redirected to the corresponding
+addresses in the shared-memory region. Consequently,
+peripherals can access the firmware variables and
+buffers exposed through their interfaces without
+requiring an intermediate data copy.
 
-\centerimage{wamr_linear_memory}{General Scheme Wamr allocation hijacking}
+This arrangement combines WebAssembly's memory-access
+model with explicit host-level shared-memory mappings.
+The WebAssembly runtime continues to manage guest
+memory accesses within the configured linear-memory
+region, while Peripheral processes access only the
+locations made available through their respective
+interfaces. The shared-memory interface therefore
+provides the basis for the framework's implementation
+of memory-mapped hardware state and DMA-like data
+exchange. The latter is achieved through direct access
+to shared buffers, rather than by transferring their
+contents through an additional copying step.
+
+\centerimage{wamr_linear_memory}{WAMR linear-memory allocation using POSIX shared memory}
 \vspace{3em}
 
-While the firmware executes synchronously within the WAMR sandbox, the Execution Core must
-simultaneously handle asynchronous hardware interrupts emitted by attached Virtual Peripherals.
-This event chain begins with the IRQ Channel Reader Thread, which performs blocking reads on a
-dedicated Inter-Process Communication (IPC) channel. When a peripheral fires an interrupt, the
-reader thread extracts the payload (the specific IRQ line number) and forwards the request directly
-to the internal Virtual Interrupt Controller (VIC) runtime.
+In addition to managing firmware memory, the Execution
+Core must handle asynchronous hardware interrupts
+generated by its attached Virtual Peripherals. This
+event-handling path begins with the IRQ Channel Reader
+Thread, which performs blocking reads on the relevant
+IPC channels. When a Peripheral signals an interrupt,
+the reader extracts the IRQ payload and forwards
+the request to the VIC.
 
-Replicating a microcontroller's Nested Vectored Interrupt Controller (NVIC) in software
-traditionally requires cycle-accurate instruction stepping, manually halting the virtual CPU,
-pushing registers to the stack, and hijacking the program counter to jump to an Interrupt Service
-Routine (ISR). However, because the framework relies on Ahead-of-Time (AOT) compiled machine code
-rather than an interpreter, cycle-level instruction manipulation is computationally prohibitive
-and practically impossible without modifying the host kernel.
+A conventional microcontroller handles interrupts
+through dedicated hardware mechanisms, including
+interrupt prioritization, processor-state preservation,
+and transfer of control to the corresponding ISR.
+Reproducing these operations at the instruction level
+would require the simulator to control the execution
+of individual processor instructions and maintain a
+virtual processor context. This is not the execution
+model adopted by the framework, which relies on
+AOT-compiled native code executed by WAMR.
 
-To bypass this limitation and maintain near-native execution speeds, the framework makes a
-deliberate architectural design choice: it maps microcontroller hardware interrupts directly
-to host OS POSIX thread preemption. 
+Instead, the framework implements interrupt dispatch
+through a software-managed execution model based on
+POSIX threads. The VIC uses a pool of dedicated ISR
+worker threads, each equipped with its own WAMR
+execution environment (\texttt{wasm\_exec\_env\_t}).
+All workers share the same WebAssembly module instance
+and its linear memory, while maintaining separate
+execution environments. This allows interrupt handlers
+to execute within the same module context and access
+the firmware state used by the main execution thread.
+The worker pool is managed using a custom chunk-based
+dynamic array structure, referred to internally as
+a \texttt{span}, which supports the management of
+available ISR workers.
 
-Instead of forcing ISRs to execute on the main firmware thread, the VIC dynamically manages a
-pool of dedicated ISR worker threads. Each worker is spawned as a standard POSIX thread and is
-equipped with its own isolated WAMR execution environment (\texttt{wasm\_exec\_env\_t}).
-The memory footprint of this thread pool is managed dynamically using a custom chunk-based dynamic
-array structure (referred to internally as a \texttt{span}), allowing the VIC to scale the number
-of active workers on demand.
+The lifecycle and priority of interrupt requests are
+managed by a Dispatcher within the VIC. Its operation
+relies on the following data structures:
 
-The lifecycle and priority of these interrupts are managed by a central Dispatcher operating
-within the VIC. The architecture relies on high-level, efficient data structures to evaluate
-execution states:
 \begin{itemize}
-    \item \textbf{SPSCQ (Single-Producer / Single-Consumer Queue):}
-        The forwarded IRQ requests from the IPC reader thread are pushed into an atomic,
-        lock-free queue. This ensures that the asynchronous reception of hardware signals never
-        blocks or creates race conditions with the Dispatcher's evaluation loop.
-    \item \textbf{MinHeap Priority Queue:}
-        To accurately emulate interrupt nesting and priorities, the Dispatcher evaluates incoming
-        requests against a MinHeap. If multiple interrupts arrive simultaneously, or if a new
-        interrupt arrives while another is executing, the MinHeap guarantees that the ISR with
-        the highest hardware priority is always serviced first.
+    \item \textbf{SPSCQ (Single-Producer /
+        Single-Consumer Queue):} Interrupt requests
+        received by the IRQ Channel Reader Thread
+        are forwarded through an atomic single-producer,
+        single-consumer queue. This allows the reader
+        and Dispatcher to exchange requests without
+        requiring a conventional mutex around each
+        queue operation.
+
+    \item \textbf{MinHeap Priority Queue:} The Dispatcher
+        uses a MinHeap to organize pending interrupt
+        requests according to their configured priority.
+        This provides an efficient mechanism for selecting
+        the next interrupt to dispatch and managing
+        interrupt nesting according to the framework's
+        priority rules.
 \end{itemize}
 
-When the Dispatcher determines that an incoming interrupt has a higher priority than the currently
-executing code (whether that is the main \texttt{while(1)} loop or a lower-priority ISR), it
-orchestrates a context switch at the operating system level using standard POSIX signals
-(specifically \texttt{SIGPOLL} to suspend and \texttt{SIGCONT} to resume).
+To coordinate the execution of the main firmware thread
+and the ISR worker threads, the Dispatcher uses a
+custom POSIX signal protocol. In particular, the
+implementation uses \texttt{SIGPOLL} and
+\texttt{SIGCONT} as part of its thread-suspension and
+resumption mechanism. Signals are directed to specific
+worker threads using \texttt{pthread\_kill()}, rather
+than being delivered indiscriminately to the process.
 
-Specifically, when the Dispatcher fires the suspend signal, the target thread's execution is
-immediately interrupted by the host Linux scheduler, transferring control to a custom POSIX signal
-handler. Inside this handler, the thread invokes the glibc \texttt{sigsuspend} function to freeze
-itself. 
+When an interrupt with sufficient priority must be
+serviced, the Dispatcher sends a signal to the thread
+currently executing Wasm code. The corresponding custom
+signal handler invokes the POSIX \texttt{sigsuspend}
+function, causing that thread to wait until an
+appropriate subsequent signal is delivered. The
+Dispatcher can therefore suspend the interrupted
+execution thread while an ISR worker is selected to
+handle the incoming interrupt.
 
-Utilizing \texttt{sigsuspend} is a critical architectural necessity: it is strictly
-async-signal-safe, guaranteeing that the thread can safely halt its own execution from within the
-interrupt context without risking deadlocks or corrupting the C standard library's internal state.
-Furthermore, because the Dispatcher strictly manages the scheduling logic, ensuring that exactly
-one thread (either the main firmware or a single ISR worker) is actively executing Wasm code at
-any given time while all others are safely parked in a \texttt{sigsuspend} state, this preemption
-mechanism remains entirely free of race conditions and concurrency hazards.
+Once the target thread has entered the suspended
+state, the Dispatcher selects an available worker
+from the \texttt{span} pool and associates it with
+the corresponding ISR function. The worker executes
+the handler using its own WAMR execution environment,
+while sharing the module instance and linear memory
+with the other execution workers. When the ISR
+completes, the Dispatcher coordinates the worker's
+return to its idle state and signals the previously
+suspended thread to resume. This mechanism allows
+the interrupted firmware execution to continue from
+its suspended point after the ISR has been serviced.
 
-Once the target thread is successfully frozen, the Dispatcher wakes up an idle worker thread from
-the \texttt{span} pool, assigns it the correct ISR function pointer from the Wasm module, and
-allows it to execute. When the ISR finishes and the worker thread returns to its own suspended
-state, the Dispatcher safely signals the originally preempted thread to resume execution exactly
-where it was interrupted.
+The use of \texttt{pthread\_kill()}, \texttt{sigsuspend},
+and custom signal handlers provides a host-level
+mechanism for coordinating the execution of these
+threads. The resulting behavior is a software
+approximation of interrupt-driven execution: it
+supports interrupt dispatch and nesting according
+to the VIC's scheduling logic, but does not reproduce
+the cycle-level timing or hardware context-switch
+semantics of a physical microcontroller.
 
-\centerimage{vic}{VIC Scheme}
+\centerimage{vic}{VIC architecture and interrupt-dispatch flow}
 \vspace{3em}
 
-The structural components detailed throughout this section, the dual-thread concurrency model, 
-the WAMR custom memory allocator, and the POSIX-driven Virtual Interrupt Controller (VIC), are 
-not arbitrary design choices. Rather, they represent the concrete software implementation 
-required to overcome the fundamental conflicts of executing unmodified bare-metal firmware 
-within a host operating system process.
+The mechanisms described in this section, namely the
+dual-thread architecture, the WAMR custom allocator,
+and the POSIX-driven VIC, address the main requirements
+for executing firmware and coordinating virtual
+hardware events within the host operating system.
 
-Specifically, these mechanisms operate in tandem to resolve the architectural voids:
+Their roles can be summarized through two principal
+aspects:
 
 \begin{itemize}
-    \item \textbf{Bridging the Memory and MMIO Gap:} 
-        Compiling the firmware to a linear memory space safely abstracts physical pointers, 
-        satisfying the host OS's memory protections. However, by leveraging a \textbf{custom 
-        WAMR allocator} to inject a POSIX shared memory block, the framework transforms this 
-        isolated sandbox into a globally accessible medium. This shared memory block allows 
-        autonomous Virtual Peripheral processes to actively read and write to the firmware's 
-        address space. When combined with dynamic function interception, this architecture 
-        overcomes the "inert MMIO" problem, allowing external software processes to emulate 
-        dynamic hardware registers and Direct Memory Access (DMA).
+    \item \textbf{Shared Memory and Hardware-State
+        Emulation:} WebAssembly provides a bounded
+        linear-memory model for the firmware. By
+        supplying a POSIX shared-memory region through
+        WAMR's custom allocator, the framework allows
+        the Board and its associated Peripheral
+        processes to access the same backing memory.
+        The Board exposes the region, while each
+        Peripheral receives pointers to selected
+        locations within it. These processes can
+        therefore access selected firmware variables
+        and buffers directly. Combined with dynamic
+        function interception, this mechanism allows
+        the simulation to connect firmware operations
+        with software-defined hardware behavior,
+        including the emulation of memory-mapped
+        registers and DMA-like transfers.
 
-    \item \textbf{Restoring Asynchronous Reactivity:} 
-        To resolve the total absence of physical interrupt hardware, the core relies on its 
-        \textbf{dual-thread model} and the \textbf{VIC}. The dedicated IRQ Channel Reader 
-        Thread continuously polls for external peripheral events in the background, circumventing 
-        the inability of the main firmware loop to actively wait for stimuli. When an event 
-        is detected, the Dispatcher's use of async-signal-safe POSIX preemption 
-        (\texttt{SIGPOLL} and \texttt{sigsuspend}) safely freezes the WAMR execution environment 
-        and routes execution to a dedicated ISR worker thread. This mechanism flawlessly 
-        replicates the nested preemption of a physical microcontroller, restoring the 
-        application's event-driven control flow without requiring cycle-accurate interpretation.
+    \item \textbf{Asynchronous Interrupt Handling:}
+        The IRQ Channel Reader Thread receives
+        peripheral interrupt requests independently
+        of the main firmware execution thread. The
+        VIC then manages their dispatch using its
+        request queue, priority structure, and ISR
+        worker pool. POSIX signal handling,
+        \texttt{pthread\_kill()}, and
+        \texttt{sigsuspend} coordinate the suspension
+        and resumption of execution threads, providing
+        a software mechanism for interrupt dispatch
+        and nesting without requiring cycle-accurate
+        instruction interpretation.
 \end{itemize}
 
-Together, these discrete systems synthesize a complete virtual microcontroller execution 
-environment. The bare-metal logic remains fully sandboxed and completely unaware that it 
-is operating within a distributed software simulation. With the execution environment 
-established, the focus shifts to how external software entities interact with it via 
-the \textit{Internal Software Interface}.
+Together, these mechanisms establish the Execution
+Core's runtime environment and its interaction with
+the surrounding Virtual Peripherals. The firmware
+executes within the WAMR environment, while selected
+memory locations and interrupt operations are exposed
+through the framework's internal interfaces. The
+following subsection examines these interfaces in
+greater detail, explaining how the Execution Core
+and Peripheral deployments exchange data and
+coordinate hardware events.

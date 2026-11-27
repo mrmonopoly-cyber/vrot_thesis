@@ -1,203 +1,654 @@
 \section{Simulation Validity}\label{sec:simulation_validity}
 
-The preceding sections of this chapter have detailed the concrete engineering methodologies,
-operating system primitives, and dynamic manipulation techniques utilized to construct the
-Compiled-SIL framework. This final section provides a comprehensive validation of the Proof of
-Concept by directly correlating its software implementation with the theoretical system reduction
-model established in Chapter \ref{ch:conceptual_architecture}. 
+The preceding sections of this chapter have described the
+engineering methods, operating-system primitives, and runtime
+mechanisms used to implement the Compiled-SIL framework. This
+section examines how the resulting implementation corresponds
+to the system-reduction model introduced in
+Chapter~\ref{ch:conceptual_architecture}.
 
-Specifically, it shows how every conceptual abstraction is mapped to the active POSIX
-constructs, WebAssembly sandboxing, and inter-process communication mechanisms defined throughout
-this chapter. To demonstrate this alignment clearly, this validation is structured across three
-primary dimensions:
+The analysis considers four architectural dimensions: the
+Virtual Node, the Execution Core, the Virtual Peripheral,
+and the Virtual Bus. For each dimension, the implemented
+mechanisms are related to the corresponding requirements
+of the conceptual model. A final experimental demonstration
+complements this analysis by providing runtime evidence
+of the framework's ability to instantiate virtual boards,
+execute application firmware, integrate peripheral plugins,
+and exchange data between independent nodes.
+
+The evaluation is conducted at two complementary levels.
+First, the implementation is examined to identify how the
+conceptual abstractions are realized through Linux processes,
+WebAssembly execution, shared-memory mechanisms, interrupt
+handling, and inter-process communication. Second, an
+experimental scenario is executed to observe the interaction
+of these components in a concrete configuration. The
+experiment provides evidence of functional operation in
+the considered scenario, rather than a general proof of
+correctness or of every architectural property.
+
+The four dimensions considered in the following analysis
+are:
 
 \begin{enumerate}
-    \item \textbf{The Virtual Node (Isolation and Hardware Concurrency):} Validates how the 
-          framework structurally abstracts the physical boundaries of a microcontroller into 
-          isolated, concurrent host processes while satisfying virtual memory constraints.
-    \item \textbf{The Execution Core (Semantic Restoration and Asynchronous Reactivity):} 
-          Evaluates how the framework restores functional hardware interactions and nested 
-          interrupt preemption without modifying the target firmware's source code.
-    \item \textbf{The Virtual Peripheral (Hardware Emulation and Blueprint Architecture):} 
-          Demonstrates how the framework replicates autonomous silicon co-processors through 
-          a decoupled, multi-process architecture that supports concurrent execution, zero-copy 
-          memory access, and bidirectional asynchronous signaling.
-    \item \textbf{The Virtual Bus (Macroscopic Topology and Distributed IPC):} Analyzes how the 
-          simulation connects distinct virtual nodes over a transport-agnostic, distributed 
-          communication backbone that respects physical topology constraints.
+    \item \textbf{The Virtual Node (Process Isolation and
+          Concurrency):}
+          Examines how the physical boundaries of a
+          microcontroller are represented through
+          separate host processes and explicitly shared
+          memory regions.
+
+    \item \textbf{The Execution Core (Semantic Restoration
+          and Asynchronous Reactivity):}
+          Examines how hardware-dependent firmware
+          interactions and asynchronous interrupt
+          handling are supported within the WebAssembly
+          execution environment.
+
+    \item \textbf{The Virtual Peripheral (Hardware Emulation
+          and Blueprint Architecture):}
+          Examines how peripheral devices are represented
+          by autonomous software processes supporting
+          selected memory access and asynchronous
+          signaling.
+
+    \item \textbf{The Virtual Bus (Macroscopic Topology
+          and Distributed IPC):}
+          Examines how virtual nodes communicate through
+          a common transport interface while retaining
+          their process-level separation.
 \end{enumerate}
 
-By evaluating these three architectural mappings, this section verifies that the functional
-software environment strictly implements, satisfies, and respects the distributed cyber-physical
-behaviors demanded by the original embedded system.
+Together, these analyses and the experimental results
+assess the extent to which the current implementation
+realizes the proposed Compiled-SIL architecture.
 
-\subsection{The Virtual Node: Isolation and Hardware Concurrency}
+\subsection{The Virtual Node: Process Isolation and Concurrency}
 
-The conceptual model defined in Chapter \ref{ch:conceptual_architecture} establishes that the
-physical boundary of a microcontroller must be abstracted into an isolated software environment.
-To faithfully represent the internal dynamics of an embedded board, this model structurally
-divided the node into a central Execution Core and autonomous Virtual Peripherals. 
+The conceptual model defined in
+Chapter~\ref{ch:conceptual_architecture} establishes the
+physical boundary of a microcontroller as a distinct
+Virtual Node. Within this abstraction, the node is
+divided into a central Execution Core and autonomous
+Virtual Peripherals. The implementation realizes this
+structure using separate Linux processes, with explicit
+shared-memory and IPC mechanisms connecting the
+components.
 
 \begin{itemize}
     \item \textbf{ISA Abstraction and the Execution Core:}
-    The system reduction model mandated that the bare-metal firmware must be decoupled from its
-    target Instruction Set Architecture (ISA) via a Universal Intermediate Representation,
-    bypassing the need for cycle-accurate machine models. The implementation validates this
-    requirement by utilizing WebAssembly (Wasm) as the agnostic bridge. By compiling the original
-    firmware into Wasm and subsequently lowering it into host-native machine code via the WAMR
-    Ahead-of-Time (AOT) compiler (as detailed in \ref{subsec:execution_core_runtime}),
-    the framework successfully executes the unmodified application logic natively within a
-    dedicated Linux process, satisfying the execution mandate while inheriting the host kernel's
-    process-level isolation.
-    
-    \item \textbf{Memory Sandboxing and Zero-Copy Access:}
-    To replicate the flat, unsegmented physical address space of a microcontroller without
-    violating host-level virtual memory protections, the conceptual model required a contiguous
-    memory sandbox. The implementation realizes this by strictly confining the firmware's
-    execution within WAMR's linear memory. However, to satisfy the requirement that Virtual
-    Peripherals must be able to perform concurrent Direct Memory Access (DMA), the implementation
-    forcefully hijacks WAMR's default private heap allocation. By utilizing a custom allocator
-    to inject a pre-allocated POSIX shared memory block into the sandbox, the framework satisfies
-    the architectural mapping: the firmware remains securely isolated within its linear space,
-    while external peripheral processes are granted the required zero-copy read and write
-    capabilities.
+        The system-reduction model separates the firmware's
+        application logic from the instruction set of its
+        original target platform. The implementation
+        achieves this by compiling the firmware into
+        WebAssembly and subsequently translating the
+        resulting module into host-native code using
+        the WAMR Ahead-of-Time (AOT) compiler, as described
+        in Section~\ref{subsec:execution_core_runtime}.
+        WebAssembly therefore provides a portable
+        intermediate execution representation, while
+        WAMR provides the runtime environment in which
+        the AOT-generated code executes. The Execution
+        Core runs in a dedicated Linux process, providing
+        process-level separation from other components
+        of the simulation. This approach avoids the need
+        to reproduce the target processor's instruction
+        set or implement a cycle-accurate processor model.
+        The firmware workflow does, however, require
+        certain source-level compatibility adjustments,
+        as discussed in Section~\ref{sec:live_patching}.
 
-    \item \textbf{Hardware Concurrency and Peripheral Instantiation:}
-    The theoretical model stated that silicon co-processors must operate in true parallel with
-    the main CPU and support multiple modular instantiations without internal state collisions.
-    The Proof of Concept validates this through the plugin-based blueprint-deployment
-    architecture. By spawning each peripheral deployment as an autonomous, concurrent Linux
-    process (Section \ref{subsec:virtual_peripheral_runtime}), the simulator faithfully
-    replicates hardware-level concurrency. 
+    \item \textbf{Memory Sandboxing and Shared-Memory Access:}
+        The conceptual model requires a memory environment
+        in which firmware addresses can be represented
+        independently of the host process's ordinary
+        address space. The implementation uses WAMR's
+        linear-memory model for this purpose. A custom
+        allocator provides a preallocated POSIX
+        shared-memory region as the backing memory for
+        the firmware's linear memory. This allows the
+        Execution Core to execute firmware code using
+        the WebAssembly memory model while making the
+        underlying region available to other processes
+        through explicit shared-memory mappings.
 
-    Crucially, by assigning these independent peripheral processes to the exact same OS Process Group
-    as the Execution Core, the implementation respects the lifecycle synchronization requirements of
-    a physical board. The orchestrator can synchronously pause and resume the entire distributed
-    node using standard POSIX signals, ensuring that while the components execute concurrently,
-    their macroscopic lifecycle remains strictly unified.
+        This arrangement supports the selected memory
+        accesses required by Virtual Peripherals,
+        including buffer access for simulated DMA
+        operations. It does not imply that the firmware
+        memory is private from every other process:
+        the shared region is intentionally accessible
+        to the components granted mappings or pointers
+        to it. In particular, the orchestrator resolves
+        the variables declared by a peripheral and
+        provides the corresponding selected pointers
+        through the peripheral interface. The memory
+        model therefore combines WebAssembly linear
+        memory with controlled, explicitly shared
+        host-memory access.
+
+    \item \textbf{Peripheral Instantiation and Process-Level
+          Concurrency:}
+        The conceptual model represents peripheral
+        hardware as components capable of operating
+        independently of the main processor. The
+        implementation approximates this behavior by
+        deploying each Virtual Peripheral instance as
+        a separate Linux process, as described in
+        Section~\ref{subsec:virtual_peripheral_runtime}.
+        Multiple peripheral deployments can therefore
+        execute concurrently with the Execution Core
+        and with one another, subject to host operating-system
+        scheduling. This provides process-level
+        concurrency, but does not guarantee simultaneous
+        execution or reproduce the timing characteristics
+        of independent hardware units.
+
+        Peripheral processes are associated with the
+        corresponding Virtual Board through a common
+        OS process group. This supports coordinated
+        lifecycle and signal management of the board's
+        processes. Process-group membership does not
+        provide memory isolation; that separation is
+        provided by the processes' address spaces and
+        the explicitly configured shared-memory and
+        IPC interfaces. The process-group arrangement
+        consequently supplies a host-level mechanism
+        for coordinating components that belong to
+        the same virtual node.
 \end{itemize}
 
-\subsection{The Execution Core: Semantic Restoration and Asynchronous Reactivity}
+\subsection{The Execution Core: Semantic Restoration and
+Asynchronous Reactivity}
 
-Beyond the structural isolation of the node, the conceptual model identified two critical functional
-voids created by decoupling the firmware from its physical hardware: the semantic divergence caused
-by inert Memory-Mapped I/O (MMIO) and the total loss of asynchronous interrupt preemption. The
-implementation of the Execution Core resolves both requirements natively within the host process.
+The conceptual model identifies two functional challenges
+that arise when bare-metal firmware is executed without
+its physical peripherals: hardware-dependent operations
+may no longer produce their expected effects, and
+asynchronous hardware interrupts must be represented
+within the software execution environment. The
+implementation addresses these challenges through
+runtime function interception, variable-state access,
+and a Virtual Interrupt Controller (VIC).
 
 \begin{itemize}
-    \item \textbf{Semantic Restoration via Live-Patching and State Orchestration:}
-        To restore functional hardware interactions without modifying the original source code, the
-        theoretical model proposed dynamic function interception. The implementation validates this
-        through its comprehensive live-patching pipeline (Section \ref{sec:variables}). By leveraging the native process
-        traceability of the Linux \texttt{procfs} interface, the orchestrator crosses the OS-level memory
-        isolation boundary to inject JIT-synthesized assembly trampolines directly over the original
-        function prologues. Coupled with the automated AST transformation provided by the
-        \lstinline|#[sim::board_function]| procedural macro, which safely neutralizes C-ABI signature
-        mutations, this architecture proves that hardware-dependent execution flows can be seamlessly
-        detoured to host-defined proxy logic. Furthermore, the requirement for deep data-state visibility
-        is satisfied by the extraction of compile-time DWARF metadata into a centralized shared memory
-        glossary (Section \ref{sec:variables}), allowing these proxy functions to accurately actuate the
-        sandboxed memory.
+    \item \textbf{Semantic Restoration through Live-Patching
+          and State Orchestration:}
+        In the absence of a corresponding hardware
+        implementation, accesses to firmware MMIO
+        locations do not automatically reproduce the
+        behavior of physical peripherals. The framework
+        addresses this limitation by intercepting
+        selected hardware-dependent functions and
+        redirecting their execution to host-defined
+        proxy functions or synthesized return sequences.
+        The implementation provides this functionality
+        through the live-patching pipeline described
+        in Section~\ref{sec:live_patching}.
 
-    \item \textbf{Asynchronous Preemption and the Virtual Interrupt Controller}
-        The conceptual model also mandated a Virtual Interrupt Controller (VIC) to replace physical
-        IRQ lines and restore the event-driven control flow of the bare-metal application. The
-        Proof of Concept implements this through a highly optimized dual-thread concurrency model
-        (Section \ref{subsec:execution_core_runtime}). To prevent the synchronous firmware
-        loop from blocking hardware events, a dedicated IRQ Channel Reader thread operates in the
-        background, continuously polling IPC pipes for incoming signals. 
+        The orchestrator resolves the native addresses
+        of selected AOT-generated functions and uses
+        the Linux \texttt{/proc/<pid>/mem} interface
+        to modify the corresponding code in the
+        Execution Core process. Rust procedural macros
+        adapt proxy functions to the calling convention
+        used by the WAMR-generated code, while the
+        JIT assembler generates the required
+        architecture-specific redirection sequences.
 
-        When a peripheral triggers an interrupt, the implementation bridges the gap between
-        software and hardware using host-level threading primitives. The internal VIC utilizes
-        async-signal-safe POSIX mechanisms, specifically \texttt{SIGPOLL} and \texttt{sigsuspend}, 
-        to instantly and safely freeze the WAMR execution environment. By dispatching the
-        preemption to a dynamically managed pool of worker threads evaluated through a strict
-        priority queue, the software seamlessly replicates the nested, preemptive
-        interrupt execution of physical silicon. This validates that asynchronous hardware
-        reactivity can be accurately and deterministically simulated using standard operating
-        system scheduling.
+        Function interception is complemented by
+        variable localization and state orchestration,
+        described in Section~\ref{sec:variables}.
+        The framework retains DWARF debugging information
+        in the AOT artifact and uses it to resolve
+        firmware variable locations. These offsets,
+        together with the shared linear-memory mapping,
+        allow the orchestrator and proxy functions to
+        access selected firmware state. The combination
+        of control-flow interception and data-state
+        access provides the mechanisms required to
+        implement software-defined responses to
+        hardware-dependent operations.
+
+    \item \textbf{Asynchronous Interrupt Handling and the
+          Virtual Interrupt Controller:}
+        The conceptual model requires a mechanism for
+        representing hardware interrupt events and
+        dispatching their corresponding firmware
+        handlers. The implementation provides this
+        functionality through the VIC and its associated
+        interrupt-processing threads, as described in
+        Section~\ref{subsec:execution_core_runtime}.
+
+        A dedicated IRQ Channel Reader thread receives
+        interrupt notifications from Virtual Peripherals
+        through IPC. It forwards the corresponding
+        interrupt-line information to the VIC, which
+        manages the dispatch of interrupt handlers
+        using a pool of worker threads. Each worker
+        has its own WAMR execution environment while
+        operating on the shared module instance and
+        linear memory.
+
+        The implementation also uses POSIX signals,
+        including \texttt{SIGPOLL} and \texttt{SIGCONT},
+        together with \texttt{sigsuspend}, as part of
+        its worker-coordination mechanism. Signals
+        are directed to specific threads using
+        \texttt{pthread\_kill()}. This mechanism
+        coordinates the suspension and resumption
+        of execution threads during interrupt handling.
+        A priority queue is used to manage pending
+        interrupt work according to the framework's
+        dispatch policy.
+
+        These mechanisms provide a software implementation
+        of interrupt dispatch and nested interrupt
+        handling within the WAMR execution environment.
+        However, their timing and scheduling behavior
+        depend on the host operating system and its
+        thread scheduler. The implementation therefore
+        does not establish cycle-accurate interrupt
+        timing or deterministic equivalence with
+        physical interrupt hardware.
 \end{itemize}
 
-\subsection{The Virtual Peripheral: Hardware Emulation and Blueprint Architecture}
+\subsection{The Virtual Peripheral: Hardware Emulation and
+Blueprint Architecture}
 
-Within the system reduction model, silicon co-processors were abstracted into auxiliary software
-routines capable of operating concurrently with the main CPU. To accurately replicate physical
-hardware, the conceptual model dictated that these Virtual Peripherals must support autonomous
-execution, Direct Memory Access (DMA), and bidirectional asynchronous signaling. The
-implementation validates these requirements through a decoupled, multi-process architecture
-governed by a strict C-ABI boundary.
+Within the system-reduction model, physical peripherals
+are represented as auxiliary components capable of
+operating independently of the main processor. The
+conceptual model requires these Virtual Peripherals
+to support autonomous execution, access to selected
+firmware memory regions, and asynchronous communication
+with the Execution Core. The implementation provides
+these capabilities through plugin blueprints and
+the \texttt{VrotPE} Internal Software Interface.
 
 \begin{itemize}
-    \item \textbf{Blueprint Instantiation and Hardware Concurrency:}
-        The conceptual model required that the simulation support multiple instances of identical
-        hardware blocks (Multiplicity) while maintaining true parallel execution. The
-        implementation satisfies this through the plugin-based blueprint-deployment architecture.
-        By defining the peripheral's memory requirements and interfaces in a stateless
-        \texttt{config.cfg} manifest, the orchestrator can spawn multiple stateful deployments
-        as entirely autonomous Linux processes. Operating as infinite, non-returning routines,
-        these processes natively execute in parallel with the Execution Core, successfully
-        fulfilling the hardware concurrency mandate without introducing memory collisions.
+    \item \textbf{Blueprint Instantiation and Process-Level
+          Concurrency:}
+        The conceptual model requires support for
+        multiple instances of the same peripheral type,
+        each with its own deployment state. The
+        implementation provides this through the
+        plugin-based blueprint architecture. A
+        peripheral package describes the component's
+        configuration, required memory, entry points,
+        and declared interfaces. The orchestrator
+        uses this information to create individual
+        peripheral deployments, each running in its
+        own Linux process.
 
-    \item \textbf{Direct Memory Access (DMA) and Synchronous Actuation:}
-        To emulate the hardware's ability to manipulate RAM independently, the theoretical model
-        demanded a secure, zero-copy shared memory mechanism. The Proof of Concept validates
-        this through the \texttt{VrotPE} Internal Software Interface. During deployment, the
-        variables declared in the peripheral's manifest are dynamically resolved into raw pointers
-        (\texttt{PEMemTable}) that map directly into the Execution Core's POSIX shared memory
-        sandbox. This allows the peripheral to mutate firmware buffers exactly like a physical
-        DMA controller. Furthermore, the model's requirement for Software-to-Hardware Actuation
-        is resolved via the Trap channel, where memory-mapped I/O writes intercepted by the
-        Execution Core generate IPC \texttt{TriggerMsg} signals that instantly wake the
-        peripheral's sleeping threads to process data.
+        The blueprint therefore describes a reusable
+        peripheral implementation, while each
+        deployment has its own process and runtime
+        state. The processes can execute concurrently
+        with the Execution Core and other peripheral
+        deployments, subject to host scheduling.
+        This provides a software approximation of
+        autonomous peripheral execution without
+        claiming timing equivalence with independent
+        hardware units.
 
-    \item \textbf{Asynchronous Signaling and Network Bridging:}
-        Finally, the conceptual model required the Virtual Peripheral to generate hardware
-        interrupts and serve as the physical MAC/PHY layer connecting the local board to the
-        macroscopic network. The implementation realizes this dual responsibility by bridging
-        the local \texttt{VrotPE} interface with the injected \texttt{VrotBusVtable}. When data
-        arrives from the overarching Virtual Bus, the peripheral deployment reads the payload,
-        writes it into the firmware's sandbox via its zero-copy pointers, and subsequently
-        dispatches an \texttt{IRQMsg} across the \texttt{PEInterruptTable}. This accurately
-        generates a virtual hardware interrupt that preempts the WAMR sandbox via the VIC,
-        seamlessly translating distributed network traffic into a localized hardware event.
+    \item \textbf{Shared-Memory Access and Peripheral
+          Actuation:}
+        The conceptual model requires Virtual Peripherals
+        to access selected firmware data without
+        requiring a separate copy of each buffer.
+        The implementation provides this capability
+        through the \texttt{VrotPE} Internal Software
+        Interface. During deployment, the orchestrator
+        resolves variables declared in the peripheral
+        manifest and supplies the corresponding
+        pointers through the \texttt{PEMemTable}.
+        These pointers refer to selected locations
+        within the Execution Core's shared linear
+        memory.
+
+        This arrangement supports direct access to
+        firmware buffers, including data structures
+        used in simulated DMA operations. The
+        implementation also provides a Trap channel
+        for software-to-peripheral notifications.
+        When the Execution Core intercepts a relevant
+        operation, it can send a \texttt{TriggerMsg}
+        through IPC. The peripheral's trap-handling
+        thread receives the notification and invokes
+        the registered peripheral trap function.
+        The notification provides the control event;
+        associated data can remain in the shared
+        buffer rather than being copied through
+        the IPC message.
+
+    \item \textbf{Interrupt Signaling and Bus Integration:}
+        The conceptual model requires Virtual Peripherals
+        to notify the Execution Core when a simulated
+        hardware event should generate an interrupt.
+        The implementation supports this through
+        the \texttt{PEInterruptTable}. A peripheral
+        sends an \texttt{IRQMsg} through the associated
+        IPC channel, and the Execution Core's IRQ
+        Channel Reader forwards the interrupt-line
+        information to the VIC.
+
+        For peripherals that communicate with other
+        nodes, the \texttt{VrotPE} interface can also
+        expose a pointer to a \texttt{VrotBusVtable}.
+        This provides access to the common bus
+        operations while leaving the concrete
+        communication mechanism to the selected
+        bus plugin. In the experimental configuration,
+        for example, UART peripheral instances use
+        the \texttt{p2p\_bus} plugin to exchange data
+        through a POSIX pipe. The receiving peripheral
+        can then write the incoming value into its
+        selected firmware buffer and notify the
+        Execution Core through the interrupt interface.
 \end{itemize}
 
-\subsection{The Virtual Bus: Macroscopic Topology and Distributed IPC}
+\subsection{The Virtual Bus: Macroscopic Topology and
+Distributed IPC}
 
-To elevate isolated microcontrollers into a cohesive cyber-physical system, the conceptual model
-required a macroscopic transport layer capable of replacing physical networking mediums (e.g.,
-CAN, UART, SPI) while preserving the architectural independence of each node. The implementation
-of the Virtual Bus (VBus) validates these macroscopic networking requirements.
+The conceptual model extends the Virtual Node abstraction
+to systems containing multiple embedded nodes. It therefore
+requires a communication mechanism through which
+peripherals belonging to different Virtual Boards can
+exchange data without directly sharing their firmware
+memory. The implementation provides this abstraction
+through the Virtual Bus (VBus) and the common
+\texttt{VrotBusVtable} interface.
 
 \begin{itemize}
-    \item \textbf{Lifecycle Independence and Transport Abstraction:}
-        The system reduction model established that a virtual bus must operate as a resilient,
-        independent medium that survives the suspension or reboot of individual compute nodes.
-        The implementation achieves this by decoupling the VBus deployment from the Virtual Board
-        process groups (Section \ref{subsec:virtual_bus_runtime}). By utilizing a structural
-        initializer that provisions transport-agnostic OS primitives (such as host-level TCP/IP
-        or Unix Domain Sockets) without requiring a continuous compute loop, the framework ensures
-        the network topology remains active and autonomous, perfectly mirroring the physical
-        resilience of a copper wire.
+    \item \textbf{Bus Lifecycle and Transport Abstraction:}
+        The framework manages Virtual Bus instances
+        through the orchestrator, which creates the
+        selected bus plugin and attaches peripheral
+        instances to it. The bus interface provides
+        standardized \texttt{read\_f} and
+        \texttt{write\_f} operations, while the
+        concrete bus plugin determines how data is
+        transported between endpoints.
 
-    \item \textbf{Distributed IPC and Dynamic Interface Provisioning:}
-        To faithfully represent distributed communication without hardcoding network complexity
-        into the peripheral logic, the model mandated an abstracted Inter-Process Communication (IPC)
-        backbone. The Proof of Concept validates this through dynamic interface injection. During
-        the initialization phase, the orchestrator provisions a globally accessible Virtual Method
-        Table (\texttt{VrotBusVtable}) directly into the peripheral's \texttt{VrotPE} interface.
-        This standardized C-ABI serves as a "virtual cable," allowing peripherals to seamlessly
-        route payloads using unified \texttt{read\_f} and \texttt{write\_f} commands while remaining
-        entirely agnostic to the underlying host routing mechanics.
+        The bus plugin follows an initialization-oriented
+        lifecycle and exposes its communication
+        operations through the vtable. It does not
+        require a continuously executing bus loop
+        in the same way as a Virtual Peripheral.
+        However, the lifecycle and failure behavior
+        of the communication medium depend on the
+        underlying transport implementation. The
+        common interface alone does not guarantee
+        that a bus remains operational when an
+        attached process is suspended or terminated.
 
-    \item \textbf{Inter-Node Isolation and Topological Validation:}
-        Finally, the theoretical model required that distinct boards exchange data without
-        compromising their strict OS-level memory isolation. The implementation satisfies this by
-        allocating a dedicated POSIX shared memory block specifically for the VBus's internal state.
-        Data transfer between distinct virtual boards occurs exclusively through this shared VBus
-        memory layer, guaranteeing that independent nodes never directly access each other's private
-        execution sandboxes. Furthermore, by enforcing connection limits within the transport
-        layer's manifest (e.g., strictly limiting a P2P UART bus to two endpoints), the
-        implementation actively validates and enforces physically accurate network topologies across
-        the distributed simulation.
+    \item \textbf{Distributed IPC and Dynamic Interface
+          Provisioning:}
+        The conceptual model requires the communication
+        mechanism to be decoupled from the application
+        logic of individual peripherals. The
+        implementation addresses this through the
+        \texttt{VrotBusVtable}, which is exposed
+        through the \texttt{VrotPE} interface.
+        The peripheral uses the standardized
+        \texttt{read\_f} and \texttt{write\_f}
+        operations without requiring its application
+        logic to implement the underlying transport.
+
+        The bus plugin is responsible for providing
+        the concrete communication operations.
+        Consequently, the common interface separates
+        the peripheral-facing API from the selected
+        transport implementation, but does not imply
+        that every bus plugin uses the same IPC
+        primitive or can be substituted without
+        considering its configuration and behavior.
+
+    \item \textbf{Inter-Node Isolation and Transport-Level
+          Communication:}
+        The conceptual model requires distinct
+        Virtual Boards to exchange data without
+        directly accessing one another's firmware
+        memory. The implementation addresses this
+        through communication mediated by Virtual
+        Peripheral and Virtual Bus interfaces.
+        The data transport is determined by the
+        selected bus plugin.
+
+        In the experimental configuration described
+        in Section~\ref{subsec:solution_demonstration},
+        the \texttt{p2p\_bus} plugin uses a POSIX pipe
+        to transfer data between the connected UART
+        peripheral instances. The application firmware
+        therefore does not directly access the memory
+        of the remote board. Instead, the sending
+        peripheral writes data through the bus
+        interface, and the receiving peripheral
+        obtains it through the corresponding
+        communication endpoint. This arrangement
+        preserves the process-level separation
+        between the Virtual Boards while allowing
+        their peripheral components to exchange data.
 \end{itemize}
+
+\subsection{Experimental Demonstration}\label{subsec:solution_demonstration}
+
+The preceding analysis examined the implementation
+of the four architectural dimensions individually.
+This subsection complements that analysis with an
+experimental execution involving two Virtual Boards.
+The objective is to provide practical evidence that
+the framework can instantiate a distributed embedded
+system, execute its application firmware, integrate
+Virtual Peripheral plugins, and support communication
+between independent nodes.
+
+The experiment is based on the implementation available
+in the \texttt{vrot\_experiments} repository
+\cite{vrot_experiments}. It consists of two Virtual
+Boards, named \textit{Oracle} and \textit{Humanity},
+which act respectively as the server and the client.
+Each board executes its own application firmware and
+is equipped with a virtual UART peripheral implemented
+by the \texttt{p2p\_uart} plugin. The two UART instances
+are connected through a Virtual Bus, implemented by
+the \texttt{p2p\_bus} plugin. Additionally, the
+\textit{Oracle} board hosts a virtual RTC timer,
+implemented by the \texttt{rtc\_timer} plugin, which
+provides the events that trigger the server-side
+transmission process.
+
+The server firmware waits for a timer-triggered event
+and, when activated, sends the integer value
+\texttt{42} through its UART peripheral. The client
+firmware waits for incoming data and, upon receiving
+a UART interrupt, reads the value from its UART
+buffer. The main components of the experimental
+configuration are summarized in
+Table~\ref{tab:experimental_components}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Components of the experimental simulation.}
+    \label{tab:experimental_components}
+    \begin{tabular}{lll}
+        \hline
+        \textbf{Component} & \textbf{Implementation} & \textbf{Role} \\
+        \hline
+        Oracle & Virtual board & Data producer \\
+        Humanity & Virtual board & Data receiver \\
+        Oracle UART & \texttt{p2p\_uart} & Serial transmission \\
+        Humanity UART & \texttt{p2p\_uart} & Serial reception \\
+        Virtual Bus & \texttt{p2p\_bus} & Connects UART instances \\
+        RTC Timer & \texttt{rtc\_timer} & Triggers transmission \\
+        \hline
+    \end{tabular}
+\end{table}
+
+The complete experiment, including the firmware,
+peripheral implementations, package configuration,
+and simulation script, is available in the
+\texttt{vrot\_experiments} repository
+\cite{vrot_experiments}. The overall configuration
+and the main data path are illustrated in
+Figure~\ref{fig:experiment_architecture}. The figure
+shows how the orchestrator configures the two Virtual
+Boards and their peripherals, and how data travels
+from the server firmware to the client firmware.
+
+\centerimage{experiment}{Architecture and data flow of the experimental scenario}
+\label{fig:experiment_architecture}
+
+The simulation is initialized and coordinated by
+an orchestrator. During initialization, it loads
+the packages associated with the two Virtual Boards
+and their peripherals, creates the VBus, and attaches
+the UART instances to it. It also configures the
+variables exchanged between the firmware and the
+peripheral plugins, including the UART buffers and
+the server-side transmission trigger.
+
+The orchestrator also applies live patches to selected
+firmware functions. In particular, the server's
+original \texttt{uart\_write} function is replaced
+by a Rust implementation that updates the UART buffer
+and sets the transmission trigger. The UART peripheral
+monitors this trigger and forwards the payload to
+the VBus when a transmission is requested. The
+client-side logging function is also replaced to
+collect application-level runtime messages.
+
+In this configuration, the VBus transports data
+between the UART peripheral instances using a POSIX
+pipe. The receiving UART plugin reads the incoming
+value, writes it into the client firmware's UART
+buffer, and triggers a hardware interrupt. The
+client firmware then handles the interrupt and
+reads the received value. This execution path
+involves the interaction of the application firmware,
+the live-patched function, the peripheral plugins,
+and the bus transport.
+
+The application-level output produced by the two
+boards is recorded in separate log files:
+
+\begin{itemize}
+    \item \texttt{cluster\_server.log}: contains the
+          runtime messages produced by the
+          \textit{Oracle} board;
+    \item \texttt{cluster\_client.log}: contains the
+          runtime messages produced by the
+          \textit{Humanity} board.
+\end{itemize}
+
+The server-side output is reported in
+Listing~\ref{lst:server_log}, while the client-side
+output is shown in Listing~\ref{lst:client_log}.
+
+\begin{lstlisting}[caption={Runtime log produced by the Oracle board.},
+                   label={lst:server_log}]
+server:waiting interrupt
+server:waiting interrupt
+server:triggered send interrupt
+server:sending data: 42
+server:data sent: 42
+server:triggered send interrupt
+server:sending data: 42
+server:data sent: 42
+server:triggered send interrupt
+server:triggered send interrupt
+server:triggered send interrupt
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Runtime log produced by the Humanity board.},
+                   label={lst:client_log}]
+client:starting loop
+client:waiting message
+client:waiting message
+client:waiting message
+client:recv interrupt triggered
+client:received msg
+client:uart read: 42
+client:recv payload: 42
+\end{lstlisting}
+
+The server-side log shows that the \textit{Oracle}
+board initially waits for a transmission event.
+When the corresponding interrupt is triggered,
+the firmware proceeds to send the predefined payload.
+The messages \texttt{sending data: 42} and
+\texttt{data sent: 42} indicate that the firmware
+invokes the UART write operation with the expected
+value. This sequence occurs twice, demonstrating
+that the server-side transmission process can be
+activated more than once.
+
+The client-side log records a reception interrupt,
+followed by the execution of the reception handling
+logic. The messages \texttt{uart read: 42} and
+\texttt{recv payload: 42} show that the client
+firmware reads the expected value from its UART
+buffer. The correspondence between the value
+written by the server and the value retrieved by
+the client provides evidence that the communication
+path connecting the two UART peripherals through
+the VBus is operational in this configuration.
+
+The logs also reflect the execution logic of the
+application firmware. Although the server performs
+two transmission operations, the client implements
+a single reception cycle and terminates after
+processing the received message. Furthermore, the
+server's interrupt handler continues to record
+interrupt notifications after the second transmission
+has completed. These additional notifications do
+not correspond to further payload transmissions,
+since the server firmware does not perform additional
+UART write operations after the two transmissions
+shown in the log. Consequently, the client log
+confirms one reception of the value \texttt{42},
+but does not establish that both server-side
+transmission operations were received.
+
+From the perspective of the architectural dimensions
+discussed in this section, the experiment provides
+evidence at several levels. The execution of two
+independently configured Virtual Boards demonstrates
+the instantiation and coordinated execution of
+distinct Virtual Nodes. The replacement of the
+server's UART write function demonstrates the use
+of live-patching to connect application firmware
+to host-defined functionality within the Execution
+Core. The UART plugins demonstrate how Virtual
+Peripherals can mediate access to firmware buffers,
+transfer data, and generate hardware interrupts.
+Finally, the successful reception of the value
+\texttt{42} provides evidence that the Virtual Bus
+can connect peripheral instances belonging to
+different Virtual Boards.
+
+These observations complement the implementation
+analysis presented in the preceding subsections.
+They demonstrate that the principal components
+of the proposed framework can be instantiated
+and can interact in an executable scenario.
+However, the experiment is limited to the considered
+configuration and does not independently validate
+all the properties discussed in the conceptual
+model. In particular, the observed logs do not
+establish reliable delivery across multiple
+consecutive messages, nested interrupt preemption,
+or the behavior of other peripheral and bus
+configurations.
+
+Overall, the implementation analysis and the
+experimental results provide complementary evidence
+of the feasibility of the proposed Compiled-SIL
+framework. The former describes how the conceptual
+abstractions are realized through concrete software
+mechanisms, while the latter demonstrates that
+these mechanisms can be integrated to execute
+a distributed embedded-system scenario and perform
+an observable communication exchange.

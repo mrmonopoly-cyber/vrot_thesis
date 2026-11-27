@@ -1,0 +1,36 @@
+\section*{Chapter Summary}
+
+This chapter has presented the implementation of the proposed Compiled-SIL framework, detailing
+how its conceptual architecture is realized on a Linux-based host environment. The implementation
+combines WebAssembly execution, process-level isolation, shared-memory communication, and runtime
+code modification to support the simulation of heterogeneous embedded systems.
+
+The plugin structure provides a modular organization for Virtual Boards, Virtual Peripherals, and
+Virtual Buses. Each component is packaged with its implementation and configuration, allowing the
+orchestrator to instantiate and connect the elements of a simulation according to their declared
+roles and dependencies. At runtime, each Virtual Board hosts an Execution Core that executes
+firmware compiled to WebAssembly and subsequently translated into host-native code by WAMR.
+Virtual Peripherals run as separate Linux processes, while Virtual Buses provide a common
+communication interface whose underlying transport is determined by the selected plugin.
+
+The chapter has also described the mechanisms that connect these components. The Internal Software
+Interface provides Virtual Peripherals with access to selected locations in the Board's shared
+linear memory and supports the exchange of interrupt and trap notifications. The Virtual Interrupt
+Controller coordinates the dispatch of interrupt handlers through a software-managed worker pool.
+In addition, the live-patching mechanism redirects selected firmware functions to host-side proxy
+implementations, allowing hardware-dependent operations to be handled by the simulation
+environment. DWARF metadata and the associated variable glossary support the localization of
+firmware variables, enabling the orchestrator, proxy functions, and Virtual Peripherals to access
+the relevant state.
+
+Finally, the experimental demonstration has illustrated the interaction between two Virtual Boards
+communicating through a UART peripheral and a point-to-point bus implemented with POSIX pipes.
+The observed execution logs show the transmission and reception of data across the simulated nodes,
+providing an example of the framework's end-to-end operation.
+
+Taken together, the implementation and experiment demonstrate the feasibility of integrating
+firmware execution, peripheral simulation, interrupt coordination, and inter-node communication
+within a single framework. They also expose implementation constraints associated with
+host-process coordination, shared-memory access, binary patching, and software-based interrupt
+handling. The following chapter concludes the thesis by summarizing its contributions, discussing
+the limitations of the proposed approach, and identifying directions for future work.

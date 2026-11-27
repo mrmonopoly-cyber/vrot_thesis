@@ -1,97 +1,154 @@
 \section{Simulation Structure}\label{sec:simulation_structure}
-With the static anatomy of the framework's plugins established in Section \ref{sec:plugin_structure}, 
-the focus must shift to how these discrete assets are utilized at runtime.
 
-This section details the overarching architecture of the active simulation environment. It 
-transitions from the static file structures defined on disk to the dynamic operating system 
-constructs managed by the framework. Specifically, this section defines the structure of 
-the simulation, and how each runtime element, ranging from the central orchestration engine to the 
-interconnected deployment nodes, is defined, and represented during execution.
+Having established the static structure of the framework's
+plugins in Section~\ref{sec:plugin_structure}, the focus
+now shifts to how these components are instantiated and
+interconnected at runtime.
+
+This section describes the architecture of the active
+simulation environment, moving from the static plugin
+archives stored on disk to the operating-system resources
+managed during execution. In particular, it introduces
+the main runtime elements, ranging from the central
+orchestration engine to the interconnected component
+deployments, and explains how they cooperate to reproduce
+the behavior of a distributed embedded system.
 
 \vspace{1em}
 
-At a macroscopic level, the active simulation environment is structured as a distributed 
-network composed of one or multiple \textit{Virtual Boards}. Each virtual board operates 
-as a distinct, self-contained computational node within the broader system. 
+At the macroscopic level, the simulation environment is
+organized as a distributed network composed of one or
+more \textit{Virtual Boards}. Each Virtual Board represents
+a distinct computational node within the simulated system.
 
-Internally, a single Virtual Board is subdivided into two primary computational elements: 
-a central \textit{execution core} and a constellation of zero or more \textit{virtual peripherals} 
-acting as hardware co-processors. The execution core is responsible for running the sandboxed 
-target firmware and natively hosts the Virtual Interrupt Controller (VIC). 
+Internally, each Virtual Board is composed of two primary
+elements: a central \textit{Execution Core} and a
+configuration-dependent set of zero or more
+\textit{Virtual Peripherals}, which represent the
+hardware co-processors associated with the node. The
+Execution Core is responsible for executing the target
+firmware within the WebAssembly sandbox and hosts the
+Virtual Interrupt Controller (VIC), which manages the
+delivery of virtual hardware interrupts to the firmware.
 
-To function as a cohesive microcontroller unit, the execution core and its associated 
-peripherals must continuously exchange data and hardware signals. This internal 
-synchronization is facilitated by a dedicated \textit{Internal Software Interface} owned 
-by each Virtual Peripheral. This interface enables bidirectional interaction with the 
-Execution Core, granting the peripheral zero-copy memory access and the ability to 
-directly trigger the core's VIC.
+To operate as a cohesive microcontroller abstraction,
+the Execution Core and its associated Peripherals must
+exchange data and hardware signals. This interaction is
+implemented through a dedicated \textit{Internal Software
+Interface}, exposed to each Peripheral through the
+\texttt{VrotPE} hardware abstraction structure. The
+interface provides access to the resources required by
+the Peripheral to interact with the Execution Core,
+including shared-memory access to selected firmware
+variables and mechanisms for triggering the VIC.
+Where the corresponding memory mappings are established,
+this arrangement allows data to be exchanged without
+requiring an intermediate serialization or copying step.
 
-Crucially, this interface-driven architecture enforces strict decoupling. Because the 
-simulation's runtime engine dynamically resolves and links these interfaces during the 
-initialization phase, neither the Execution Core nor the individual Peripheral requires 
-hardcoded knowledge of the specific component to which they are attached. They simply 
-utilize their respective endpoints of the software interface, remaining completely 
-agnostic to the underlying implementation on the other side.
+This interface-based architecture also decouples the
+implementation of the Execution Core from that of the
+individual Peripherals. During initialization, the
+orchestrator resolves and establishes the required
+interfaces between the components. Consequently, the
+Execution Core and Peripheral implementations interact
+through a standardized contract rather than depending
+on one another's internal implementation details.
 
-While this internal interface binds a single board together, the framework must also 
-replicate the macroscopic physical connections between distinct microcontrollers. To 
-achieve this, virtual peripherals capable of external communication own a secondary 
-software interface bound to a specific \textit{Virtual Bus}. 
+While the Internal Software Interface connects the
+components belonging to a single Virtual Board, the
+framework must also reproduce the communication links
+between distinct microcontrollers. For this purpose,
+Peripherals that require external communication expose
+a secondary interface associated with a specific
+\textit{Virtual Bus}.
 
-Because physical hardware communication is strictly protocol-dependent, Virtual Buses are 
-instantiated as isolated, protocol-specific transport layers. A UART peripheral interfaces 
-exclusively with a UART Virtual Bus, while an SPI peripheral connects to a distinct SPI 
-Virtual Bus. Through these shared, protocol-specific bus layers, a virtual peripheral 
-can seamlessly route data payloads to other compatible virtual peripherals, even those 
-residing on entirely different virtual boards, forming a fully interconnected, 
-software-defined distributed system.
+Since physical communication interfaces follow
+protocol-specific conventions, Virtual Buses are
+instantiated according to the transport protocol they
+implement. For example, a UART Peripheral connects to
+a UART-compatible Virtual Bus, while an SPI Peripheral
+requires an SPI-compatible Bus. These Bus instances
+provide the communication infrastructure through which
+compatible Peripheral deployments can exchange data,
+including deployments residing on different Virtual
+Boards. In this way, the framework can construct a
+distributed, software-defined topology that reproduces
+the communication relationships of a heterogeneous
+embedded system.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{vrot_scheme}
-    \caption{General Scheme of a simulation}
+    \caption{General architecture of a simulation instance.}
     \label{fig:vrot_scheme}
 \end{figure}
 
-To understand how this distributed architecture functions in practice, the analysis must begin 
-at the foundational computational unit of the Virtual Board. The following subsection details 
-the \textbf{Execution Core}, exploring how it safely isolates the unmodified target firmware 
-within a host OS process, manages hardware concurrency, and establishes the execution environment 
-required to anchor the surrounding virtual peripherals.
+To understand how this distributed architecture operates,
+the analysis begins with the foundational computational
+unit of a Virtual Board. The following subsections
+describe the \textbf{Execution Core}, the
+\textbf{Internal Software Interface}, the
+\textbf{Virtual Peripherals}, and the \textbf{Virtual Bus}.
+Together, these components define the execution,
+communication, and synchronization mechanisms that
+constitute the runtime simulation environment.
 
 \includeSectionThird{execution_core}
 \includeSectionThird{pe_interface}
 \includeSectionThird{virtual_peripheral}
 \includeSectionThird{virtual_bus}
 
-
 \vspace{1em}
 
-The runtime architecture of the simulation framework relies on the orchestrated integration of
-these distinct computational and infrastructural layers. By decomposing the monolithic execution
-of embedded firmware into a distributed, multi-process topology, the framework achieves a
-high-fidelity representation of a physical cyber-physical system.
+The runtime architecture relies on the coordinated
+interaction of these computational and infrastructural
+components. By decomposing firmware execution and
+hardware emulation into interconnected runtime
+components, the framework provides a multi-process
+environment for representing the behavior of a
+distributed embedded system.
 
-Within each Virtual Board, the \textbf{Execution Core} provides the foundational sandbox and
-asynchronous reactivity for the unmodified bare-metal application. It relies on the
-\textbf{Internal Software Interface} (\texttt{VrotPE}) to securely expose its linear memory space
-and interrupt vectors to the surrounding \textbf{Virtual Peripherals}. These peripherals, operating
-as autonomous stateful deployments, leverage this strict C-ABI boundary to emulate the true
-hardware concurrency of silicon co-processors, silently mutating memory buffers and triggering
-asynchronous preemption without requiring cycle-accurate CPU interpretation.
+Within each Virtual Board, the \textbf{Execution Core}
+provides the WebAssembly execution environment and
+hosts the VIC. Through the \textbf{Internal Software
+Interface} (\texttt{VrotPE}), it exposes selected
+firmware memory regions and interrupt-triggering
+mechanisms to the associated \textbf{Virtual Peripherals}.
+These Peripherals operate as independent processes,
+maintaining their own deployment state and implementing
+the behavior of their corresponding hardware components.
+Through the shared-memory and interrupt interfaces,
+they can exchange data with the firmware and request
+interrupt delivery without requiring cycle-accurate
+CPU emulation.
 
-To elevate these isolated boards into a cohesive distributed network, the \textbf{Virtual Bus}
-establishes a resilient, transport-agnostic IPC backbone. By dynamically injecting routing vtables
-directly into the peripheral processes, the framework bridges isolated memory silos and translates
-local hardware events into macroscopic network traffic, all while maintaining strict lifecycle
-independence between nodes.
+At the distributed-system level, the \textbf{Virtual Bus}
+provides a common communication interface for connecting
+Peripheral deployments across Virtual Boards. Its
+standardized routing vtable allows the orchestrator to
+provision transport-specific communication mechanisms
+without embedding their implementation details into
+the Peripheral components. The actual data transport
+is determined by the selected Bus plugin, while the
+common interface maintains a consistent communication
+contract across different implementations.
 
-While this multi-process topology provides a robust infrastructural foundation, it initially
-remains functionally disconnected from the firmware's internal execution flow. Because the
-underlying physical silicon is absent, the firmware's attempts to actuate hardware by mutating
-Memory-Mapped I/O registers merely result in writes to inert memory within the WebAssembly sandbox.
-To bridge this gap and restore active hardware control, the framework must safely intervene in
-the execution path. The following section details how the simulator accomplishes this by
-implementing dynamic live-patching, a mechanism that intercepts hardware-dependent function calls
-at runtime and seamlessly redirects them to custom proxy functions defined directly within the
-simulation script.
+Although this architecture establishes the execution,
+memory-sharing, interrupt, and communication mechanisms
+required by the simulation, it does not by itself
+reproduce the effects of hardware accesses performed
+by the target firmware. In the absence of the physical
+peripherals, firmware operations targeting
+Memory-Mapped I/O (MMIO) registers affect only the
+corresponding memory locations within the WebAssembly
+linear memory. Such writes do not automatically invoke
+the behavior implemented by the Virtual Peripherals.
+
+An additional mechanism is therefore required to connect
+the firmware's hardware-dependent operations to the
+software-defined hardware components. The following
+section describes how the framework addresses this
+requirement through dynamic live-patching, intercepting
+selected firmware function calls at runtime and
+redirecting them to custom proxy functions provided
+by the simulation script.

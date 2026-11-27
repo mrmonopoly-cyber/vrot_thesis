@@ -1,36 +1,55 @@
 \subsection{Bus Plugin}\label{subsec:bus_plugin}
-As established in Chapter \ref{ch:conceptual_architecture}, a software-defined distributed 
-system requires a macroscopic topology to replicate the shared networking mediums of 
-physical embedded systems (such as SPI, I2C, CAN, or UART). The Bus plugin serves as the 
-foundational building block of the framework's runtime. It abstracts these physical 
-transport layers into a robust Inter-Process Communication (IPC) backbone.
+
+As established in Chapter~\ref{ch:conceptual_architecture},
+a software-defined distributed system requires a
+communication topology capable of reproducing the shared
+networking media found in physical embedded systems, such
+as SPI, I2C, CAN, and UART. The Bus plugin provides the
+communication infrastructure for this topology by
+abstracting the underlying transport mechanisms behind a
+standardized Inter-Process Communication (IPC) interface.
 
 \vspace{1em}
 
-When authoring a Bus plugin, the developer must provide a \texttt{config.cfg} manifest 
-that defines the topology and constraints of the virtual network. A valid Bus manifest 
-mandates the following structural categories:
+When authoring a Bus plugin, the developer must provide
+a \texttt{config.cfg} manifest describing the configuration
+and constraints of the virtual network component. A valid
+Bus manifest must define the following categories:
 
 \begin{itemize}
-    \item \textbf{\texttt{\%PKG\_TYPE}:} This category must strictly declare the value 
-        \texttt{Bus}, ensuring the orchestrator identifies the archive as a macroscopic 
-        transport layer rather than an active compute node.
-    \item \textbf{\texttt{\%NAME}:} This assigns the internal type identifier for the bus 
-        protocol (e.g., \texttt{P2P\_Uart}). This serves as the global identifier that 
-        subsequent plugins will reference when declaring their network dependencies.
-    \item \textbf{\texttt{\%SIZE}:} To achieve the strict \textit{Inter-Node Isolation} 
-        defined in Section \ref{subsec:virtual_bus}, the bus logic requires a dedicated, 
-        fixed amount of memory (defined in bytes) to maintain its internal state structure. 
-        By declaring this value (e.g., \texttt{4}), the plugin dictates the exact footprint 
-        required for its secure memory layer, ensuring data exchange never corrupts a 
-        connected node's local memory.
-    \item \textbf{\texttt{\%MAX\_NUM\_CONNETIONS}:} This category defines the topological limits 
-        of the bus protocol. By specifying the maximum number of allowed peripheral attachments 
-        (e.g., \texttt{2} for a Point-to-Point UART connection), the plugin enforces 
-        strict architectural validation during the simulation linking phase.
+    \item \textbf{\texttt{\%PKG\_TYPE}:} This category must
+        contain the value \texttt{Bus}, allowing the
+        orchestrator to identify the plugin as a
+        communication infrastructure component rather
+        than a firmware execution or Peripheral component.
+
+    \item \textbf{\texttt{\%NAME}:} This category specifies
+        the Bus blueprint identifier (e.g.,
+        \texttt{P2P\_Uart}). Peripheral plugins use this
+        identifier in their \texttt{\%BUS} category to
+        declare their communication dependencies.
+
+    \item \textbf{\texttt{\%SIZE}:} This category specifies
+        the amount of memory, in bytes, required for the
+        Bus instance's internal state. The orchestrator
+        uses this value when allocating the memory passed
+        to the Bus initialization function. This allocation
+        provides storage for the Bus implementation's
+        state; inter-node memory isolation is instead
+        provided by the process and IPC architecture.
+
+    \item \textbf{\texttt{\%MAX\_NUM\_CONNETIONS}:} This
+        category specifies the maximum number of
+        Peripheral endpoints that can be attached to a
+        Bus instance. The orchestrator uses this limit
+        when validating the simulation topology during
+        the linking phase. For example, a point-to-point
+        UART Bus may specify a maximum of two endpoints.
 \end{itemize}
 
-Here is an example of a \texttt{config.cfg} for a Virtual Bus plugin:
+The following listing shows an example of a Bus
+\texttt{config.cfg} manifest:
+
 \begin{lstlisting}[style=cfgstyle, caption={Virtual Bus configuration manifest (\texttt{.cfg})}, label={lst:vbus_config}]
 # Type of the pkg
 %PKG_TYPE
@@ -51,38 +70,65 @@ P2P_Uart
 
 \vspace{1em}
 
-Alongside the configuration manifest, the accompanying Bus \texttt{lib.so} file is a standard, 
-natively compiled host shared object (Linux \texttt{amd64} ELF) containing the active routing 
-logic of the network protocol.
+Alongside its configuration manifest, the Bus plugin
+contains a \texttt{lib.so} file implemented as a native
+host shared object (Linux \texttt{amd64} ELF). This
+library provides the transport-specific implementation
+of the communication interface, including the operations
+used to exchange data between connected endpoints.
 
-In alignment with the \textit{Lifecycle Independence} defined in Section \ref{subsec:virtual_bus}, 
-a Bus operates strictly as a structural initializer without a continuous compute loop. 
-To achieve this, the shared object must export a specific initialization function 
-(\texttt{init}) that provisions the underlying OS-level communication primitives. 
+In accordance with the \textit{Lifecycle Independence}
+property described in Section~\ref{subsec:virtual_bus},
+a Bus does not require a continuously executing loop.
+Instead, its lifecycle is initialization-oriented:
+the orchestrator invokes an exported \texttt{init}
+function to initialize the Bus instance and provision
+the underlying operating-system communication resources.
+After initialization, connected components interact with
+the Bus through its exposed communication interface,
+invoking the relevant operations when data must be
+transmitted or received.
 
-Furthermore, to bridge isolated execution silos without requiring the central orchestrator to 
-possess hardcoded knowledge of various custom bus protocols, the Bus shared object relies 
-on an interface polymorphism pattern via a Virtual Method Table (vtable) \cite{gamma1994design}. 
-Every Bus \texttt{lib.so} must export standardized C ABI functions to satisfy this structural 
-contract:
+To allow the orchestrator to interact with different
+transport implementations without requiring
+transport-specific knowledge, the Bus plugin exposes
+a standardized interface through a Virtual Method Table
+(vtable) \cite{gamma1994design}. Each Bus shared object
+must export the following C ABI functions:
 
-\begin{lstlisting}[language=C, style=cfgstyle, caption={C ABI Pseudocode for the Bus lifecycle and VTable interface}]
+\begin{lstlisting}[language=C, style=cfgstyle, caption={C ABI pseudocode for the Bus lifecycle and vtable interface}]
 // Standardized initialization function invoked by the orchestrator
 int32_t init(void* p_self, const char* name);
 
-// Standardized export function to retrieve the bus interface
+// Function returning the Bus interface
 struct VrotBusVtable get_vtable(const void* p_self);
 
-// The Virtual Method Table defining the interface contract
+// Virtual Method Table defining the communication interface
 struct VrotBusVtable {
     int32_t (*read_f)(void* self, uint8_t* data_buffer, size_t data_buffer_size);
     int32_t (*write_f)(void* self, const uint8_t* data_buffer, size_t data_buffer_size);
 };
 \end{lstlisting}
 
-This mechanism directly implements the \textit{Dynamic Interface Provisioning} defined in 
-\ref{par:distributed_ipc_via dynamic_interface provisioning}. By exposing the \texttt{get\_vtable} 
-symbol, the plugin provides valid function pointers to its internal \texttt{read} and 
-\texttt{write} routines. Acting as a standardized "virtual cable", this interface ensures 
-that any attached components can seamlessly transmit byte arrays across the overarching network 
-topology using a unified, contract-driven software interface.
+This mechanism implements the
+\textit{Dynamic Interface Provisioning} mechanism
+described in Paragraph~\ref{par:distributed_ipc_via dynamic_interface provisioning}.
+By exporting the \texttt{get\_vtable} function, each
+Bus plugin provides the orchestrator with function
+pointers to its implementation of the standardized
+\texttt{read\_f} and \texttt{write\_f} operations.
+Consequently, connected components can access different
+transport implementations through a common interface,
+while the underlying communication mechanism remains
+specific to the selected Bus plugin.
+
+The vtable therefore acts as a standardized software
+interface between Peripheral deployments and the
+communication infrastructure. For example, the
+point-to-point UART implementation used in the
+experimental setup provisions POSIX pipes as its
+underlying IPC mechanism. The same interface can
+therefore be implemented by other Bus plugins using
+different operating-system communication primitives,
+without requiring changes to the common Peripheral
+communication contract.
