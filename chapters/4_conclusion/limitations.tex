@@ -1,0 +1,178 @@
+\section{Limitations}\label{sec:limitations}
+
+Although the proposed architecture and its implementation demonstrate the
+feasibility of the Compiled-SIL approach, the current prototype does not
+yet address all the requirements identified in Chapter~\ref{ch:overview}.
+Its scope is primarily limited to establishing the functional and
+architectural foundations of the simulation environment. Several aspects
+remain simplified or have not been sufficiently evaluated, particularly
+with respect to configuration complexity, firmware integration, execution
+timing, multicore support, runtime state introspection, concurrent
+component coordination, and communication reliability.
+
+\begin{itemize}
+
+\item \textbf{Configuration Complexity and Plugin Development:}
+
+The current architecture provides a modular plugin-based model for
+representing Virtual Boards, Virtual Peripherals, and Virtual Buses.
+However, this flexibility comes at the cost of a considerable amount of
+manual configuration and development work. Users are required to
+implement the plugins needed to represent the hardware components and
+their interactions, including the mechanisms through which these
+components communicate with one another.
+
+In particular, the current implementation expects plugins to operate
+asynchronously. Their execution and communication must therefore be
+coordinated without relying on a single synchronous execution flow.
+Implementing these interactions correctly requires the developer to
+manage the state transitions and communication mechanisms of each
+component. This makes the creation of a complete simulation scenario
+relatively laborious and increases the possibility of implementation
+errors, especially when several components interact concurrently.
+
+Consequently, although the plugin architecture provides extensibility,
+the current prototype does not yet offer a sufficiently high-level
+configuration mechanism to make the construction of complex simulation
+scenarios straightforward.
+
+\item \textbf{Firmware Integration and Execution Environment:}
+
+The execution model relies on firmware being compiled into WebAssembly
+modules compatible with the selected runtime. This makes the approach
+independent of the target instruction set at the execution stage, but it
+does not eliminate the requirements imposed by the compilation toolchain.
+In particular, the prototype has been evaluated with a limited set of
+firmware configurations and does not establish compatibility with
+arbitrary embedded software projects.
+
+Some compiler-related adaptations may be necessary to support constructs
+that are not directly handled by the selected toolchain. As discussed in
+the previous chapters, adapting compiler support for architecture-specific
+inline assembly is a possible solution. However, modifying the compiler
+itself was outside the scope of this thesis, and the corresponding
+instructions were therefore disabled in the experimental firmware.
+
+The current prototype should therefore be considered a demonstration of
+the proposed execution approach rather than a fully automated firmware
+integration tool.
+
+\item \textbf{Execution and Timing Model:}
+
+The current implementation does not provide a cycle-accurate or
+deterministic simulation of the target hardware. Virtual Boards execute
+as separate host processes, and their progress is subject to the scheduling
+decisions of the underlying Linux operating system. Consequently, the
+execution order and timing of operations across different components
+cannot be assumed to reproduce the temporal behaviour of physical
+embedded platforms.
+
+Moreover, the current time model does not attempt to estimate execution
+time from the computational workload of each component or to reproduce
+the independent clock domains of physical peripherals. Simulation
+execution is instead bounded by a real-time execution window, after which
+the simulation is paused. This provides a basic mechanism for controlling
+simulation duration, but it does not constitute a complete model of
+hardware time or real-time scheduling behaviour.
+
+\item \textbf{Multicore Support:}
+
+The current implementation does not support the simulation of multicore
+systems. This limitation is related to the way firmware memory is
+represented and accessed through WebAssembly linear memory.
+
+The prototype uses preallocated shared memory to expose firmware state
+to other simulation components. However, this memory model does not
+currently allow the same linear memory to be shared as a common address
+space among multiple Virtual Board processes. In WAMR, the linear memory
+contains not only global data but also the stack used by the executing
+program. Therefore, sharing the same memory region across independent
+processes would also expose execution-specific state, making this
+approach unsuitable for representing multiple independently executing
+cores.
+
+Supporting multicore systems would consequently require a different
+memory management and sharing strategy, capable of distinguishing
+shared firmware state from core-specific execution state.
+
+\item \textbf{Runtime State Introspection:}
+
+The current implementation also imposes limitations on the variables
+that can be accessed through the runtime introspection mechanisms.
+In particular, the implemented approach supports the localization and
+access of global-scope variables, but does not provide equivalent support
+for local variables.
+
+The main difficulty is that the memory location of a local variable
+depends on the current stack state and the execution context in which
+the variable is defined. Unlike global variables, whose locations can
+be resolved independently of a particular function invocation, local
+variables require information about the active stack frame and its
+layout. Computing their addresses reliably therefore requires additional
+runtime context that is not currently maintained by the implementation.
+
+Furthermore, this limitation becomes more significant when a firmware
+function is redirected through a runtime hook. In that context, the
+execution takes place in the replacement function rather than in the
+original firmware function. The DWARF information associated with the
+original function cannot be directly applied to the replacement
+function's execution context to resolve its local variables.
+
+As a result, the current introspection mechanism is restricted to
+global-scope variables and cannot be considered a general solution for
+accessing arbitrary firmware state at runtime.
+
+\item \textbf{Concurrent State Management:}
+
+The architecture uses shared memory and inter-process communication to
+exchange information between execution components and virtual peripherals.
+Although these mechanisms provide the required communication channels,
+they do not, by themselves, guarantee consistent access to shared state.
+
+In particular, concurrent access to shared firmware variables and
+peripheral data requires appropriate synchronization. Without explicit
+coordination, simultaneous reads and writes may lead to race conditions
+or inconsistent observations of the simulated system state. The current
+prototype implements the mechanisms required by the experimental
+scenario, but does not provide a comprehensive synchronization model
+covering every possible interaction between virtual components.
+
+Similarly, the Virtual Interrupt Controller provides a software mechanism
+for propagating interrupt events, but it does not reproduce the complete
+interrupt behaviour or scheduling semantics of a physical microcontroller
+or its associated real-time operating system.
+
+\item \textbf{Inter-Board Communication and Validation:}
+
+The Virtual Bus abstraction provides an interface through which virtual
+peripherals can exchange data without depending directly on a specific
+transport implementation. Nevertheless, the experimental implementation
+uses POSIX pipes as its communication mechanism and demonstrates only
+a limited communication scenario.
+
+The Oracle--Humanity experiment validates the complete path from a
+server-side firmware operation to a client-side reception, including
+the interaction between firmware, runtime hooks, virtual peripherals,
+and the Virtual Bus. However, it does not establish reliable delivery
+under sustained communication, concurrent traffic, or adverse timing
+conditions. In particular, the experiment demonstrates one successful
+client-side reception, rather than the reliable handling of multiple
+consecutive messages.
+
+Therefore, the results should be interpreted as a functional validation
+of the proposed communication architecture, not as a comprehensive
+evaluation of its performance, reliability, or scalability.
+\end{itemize}
+
+Taken together, these limitations highlight the current scope of the
+proposed implementation. The prototype demonstrates the feasibility of
+integrating WebAssembly execution, runtime firmware introspection,
+software-defined peripherals, and inter-board communication within a
+modular simulation architecture. However, aspects such as configuration
+complexity, multicore execution, access to local firmware state, and
+simulation timing remain open challenges. These constraints do not
+invalidate the architectural approach, but identify the areas in which
+further development is required to improve its completeness and
+practical applicability. The following section discusses possible
+directions for addressing these challenges and extending the capabilities
+of Compiled-SIL.

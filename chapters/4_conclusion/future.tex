@@ -1,0 +1,193 @@
+\section{Future Work}\label{sec:future-work}
+
+The main direction for future development is to move from the
+simulation of individual hardware-related details towards the
+simulation of heterogeneous embedded systems at an architectural
+level. Traditional embedded software development often requires
+significant effort to reproduce the behaviour of individual hardware
+components, such as peripherals, registers, and device drivers.
+Although these details remain relevant, they do not necessarily
+represent the primary focus when the objective is to validate the
+interactions between multiple processing units and their associated
+software components.
+
+The Compiled-SIL approach was designed around this distinction.
+Rather than aiming to provide a complete hardware emulator for every
+target platform, the proposed architecture explores how existing
+embedded software can be integrated into a common simulation
+environment, preserving compatibility with existing projects while
+providing abstractions for inter-board communication and hardware
+interaction. The ultimate objective is to reduce the effort required
+to reproduce individual hardware implementations and make it possible
+to focus testing on the behaviour of the overall system.
+
+Achieving this objective requires further investigation in several
+areas. In particular, future work should evaluate the most appropriate
+intermediate representation for executing heterogeneous firmware,
+investigate methods for approximating execution time, and extend the
+execution model to support different software environments, including
+Real-Time Operating Systems and Embedded Linux.
+
+\begin{itemize}
+    
+\item \textbf{Evaluation of the Intermediate Representation:}\label{sec:future-ir}
+
+The choice of the intermediate representation is a fundamental aspect
+of the proposed approach, since it determines how firmware developed
+for different target architectures can be integrated into a common
+execution environment. WebAssembly was selected for the current
+implementation because it provides a portable execution format and
+allows firmware to run through a runtime without requiring a dedicated
+emulator for each target instruction set. However, this choice should
+not be considered definitive.
+
+Future work should investigate whether WebAssembly is the most
+appropriate representation for the requirements of heterogeneous
+embedded-system simulation, or whether alternative intermediate
+representations could provide a better balance between portability,
+performance, and compatibility with existing embedded software
+projects. In particular, the evaluation should consider not only the
+execution efficiency of each candidate, but also its ability to
+preserve relevant firmware semantics and expose the internal state
+required for simulation and debugging.
+
+Another important aspect is the integration of existing software
+components. A suitable representation should minimize the modifications
+required to bring existing firmware into the simulation environment,
+while allowing components developed for different architectures and
+execution environments to interact through the abstractions provided
+by the framework. This requirement is particularly relevant to the
+objective of moving from hardware-specific emulation towards
+system-level simulation: the intermediate representation should
+facilitate the integration of complete software components rather than
+requiring the recreation of their underlying hardware in detail.
+
+The investigation should therefore establish whether WebAssembly
+can satisfy these requirements, possibly through extensions to its
+execution and introspection mechanisms, or whether another
+representation or a hybrid approach would be more suitable. The
+objective is to identify an execution model that preserves the
+portability and modularity of Compiled-SIL while reducing the effort
+needed to integrate existing heterogeneous embedded software.
+
+\item \textbf{Temporal Approximation and Simulation Accuracy:}\label{sec:future-temporal}
+
+A further research direction concerns the introduction of a temporal
+model capable of approximating the execution time of software
+components and hardware interactions. The current implementation
+primarily focuses on functional correctness and communication between
+Virtual Boards. Since execution is delegated to the host operating
+system, the time required by a component to perform an operation does
+not necessarily correspond to the time that the same operation would
+require on the target hardware. Consequently, the current model cannot
+reliably reproduce timing-dependent behaviour or evaluate whether
+communication and processing operations satisfy specific temporal
+constraints.
+
+Achieving cycle-accurate simulation would require detailed models of
+the target processors and peripherals, potentially reintroducing the
+hardware-specific complexity that the proposed approach aims to
+reduce. A more suitable direction to investigate is therefore the
+possibility of defining a temporal approximation that provides useful
+timing information without requiring a complete reproduction of the
+underlying hardware.
+
+Such an approximation could be based on different sources of
+information, including execution workload, profiling data, or
+calibration measurements obtained from representative hardware
+platforms. The resulting estimates could be used to associate
+approximate execution durations with software operations and
+peripheral interactions. These durations could then contribute to a
+common simulation time, allowing the framework to reason about the
+relative timing of events across different Virtual Boards.
+
+An important aspect of this investigation would be the management of
+independent clock domains and asynchronous events. Different
+components may operate at different frequencies and may generate
+interrupts or communication events independently. A temporal model
+should therefore define how these events are ordered and coordinated
+without requiring all components to execute synchronously.
+
+The objective would not necessarily be to reproduce the exact timing
+of a physical system, but to determine whether a sufficiently accurate
+approximation can support the validation of system-level temporal
+properties. This would extend the framework beyond functional
+communication testing and make it possible to investigate timing
+constraints, communication deadlines, and synchronization behaviour
+in heterogeneous embedded systems.
+
+\item \textbf{Integration of Real-Time Operating Systems and Embedded Linux:}\label{sec:future-os}
+
+A further direction for future development is the integration of
+software components running under different operating-system
+environments. The current implementation primarily focuses on
+standalone firmware execution, whereas real heterogeneous embedded
+systems frequently combine bare-metal applications, Real-Time
+Operating Systems (RTOS), and Embedded Linux distributions across
+different processing units. Supporting these environments would
+represent an important step towards simulating complete embedded
+systems rather than individual firmware components.
+
+In particular, integrating RTOS-based applications would require
+investigating how operating-system services and scheduling behaviour
+can be represented within the proposed execution architecture.
+Relevant aspects include task management, interrupt handling,
+inter-task communication, and the interaction between software
+execution and virtual peripherals. The objective would not necessarily
+be to reproduce the internal implementation of each operating
+system, but to provide an execution environment in which its relevant
+behaviour can be preserved and observed during system-level testing.
+
+The integration of Embedded Linux systems introduces additional
+challenges. Unlike standalone firmware, Linux-based applications
+execute within a more complex environment involving processes,
+system calls, kernel services, and device interfaces. Future work
+should investigate how such environments could be integrated into
+Virtual Boards while preserving the software interfaces expected by
+existing applications. This could involve using dedicated execution
+environments or virtualization mechanisms, depending on the
+requirements of each target platform.
+
+A particularly relevant aspect is the interaction between components
+running under different operating systems. For example, a system
+could combine a Linux-based processing unit responsible for
+high-level application logic with an RTOS-based controller handling
+time-sensitive operations. The framework should make it possible to
+represent their communication and hardware interactions through
+common abstractions, without requiring the participating components
+to share the same operating system or execution model.
+
+Ultimately, supporting bare-metal firmware, RTOS-based applications,
+and Embedded Linux within the same simulation environment would
+bring the framework closer to its main objective: enabling the
+architectural-level simulation and testing of heterogeneous embedded
+systems while preserving compatibility with existing software
+projects.
+
+\end{itemize}
+
+The research directions discussed in this section represent different
+aspects of the same broader objective: moving embedded-system
+simulation from the reproduction of individual hardware details
+towards the validation of complete system architectures. The choice
+of an appropriate intermediate representation, the introduction of
+a temporal approximation, and the integration of different software
+execution environments are all necessary steps towards achieving
+this objective.
+
+Although these challenges require further investigation, the
+architecture developed in this thesis provides an initial foundation
+on which such work can be built. Its modular structure and separation
+between firmware execution, virtual hardware components, and
+communication mechanisms were designed to allow these aspects to
+evolve independently as the simulation model becomes more
+sophisticated.
+
+Ultimately, the goal is to provide an environment in which existing
+embedded software projects can be integrated with minimal
+modifications and tested as parts of a larger heterogeneous system,
+without requiring a complete hardware-specific emulation model for
+every processing unit. Achieving this would help shift the focus of
+embedded-system validation from individual drivers and peripheral
+implementations towards the interactions, timing, and behaviour of
+the overall architecture.

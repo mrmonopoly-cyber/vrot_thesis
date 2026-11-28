@@ -1,0 +1,888 @@
+\section{Contributions and Achievements}\label{sec:contributions}
+
+The main contribution of this thesis is the design and implementation of an architectural baseline
+for the Compiled Software-in-the-Loop (Compiled-SIL) methodology. The proposed framework explores
+an alternative to traditional instruction set emulation by executing firmware in a
+WebAssembly-based environment and connecting it to software-defined representations of hardware
+components. Rather than attempting to reproduce the complete behavior of a physical
+microcontroller, the implementation focuses on providing the mechanisms required to execute
+firmware, abstract selected hardware interactions, and connect multiple virtual boards within a
+common simulation environment.
+
+A first contribution is the definition of a modular architecture based on three principal
+component types: Virtual Boards, Virtual Peripherals, and Virtual Buses. This separation provides
+a common structure for assembling simulation scenarios while keeping firmware execution, peripheral
+behavior, and inter-board communication conceptually distinct. The plugin-based organization also
+allows these components to be instantiated and connected according to the configuration of a
+simulation, without requiring the implementation of every hardware component within a single
+monolithic emulator.
+The relationships between these component types and their role in a
+simulation instance are illustrated in Figure~\ref{fig:modular-architecture}.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        font=\small,
+        component/.style={
+            draw,
+            rounded corners,
+            minimum width=2.7cm,
+            minimum height=0.85cm,
+            align=center,
+            fill=blue!5
+        },
+        peripheral/.style={
+            component,
+            fill=green!8,
+            minimum width=2.4cm
+        },
+        bus/.style={
+            draw,
+            rounded corners,
+            fill=orange!12,
+            minimum width=2.8cm,
+            minimum height=0.9cm,
+            align=center
+        },
+        board/.style={
+            draw,
+            rounded corners,
+            dashed,
+            thick,
+            inner sep=0.35cm,
+            fill=gray!4
+        },
+        connection/.style={
+            -{Stealth},
+            thick
+        },
+        management/.style={
+            -{Stealth},
+            dashed,
+            thick,
+            gray
+        }
+    ]
+
+    % Orchestrator
+    \node[component, fill=purple!8, minimum width=3.5cm]
+        (orchestrator) at (5,4.0)
+        {Simulation Orchestrator};
+
+    % Virtual Board A
+    \node[component] (coreA) at (1.5,2.1)
+        {Execution Core};
+
+    \node[peripheral] (perA) at (1.5,0.65)
+        {Virtual Peripheral};
+
+    \node[board, fit=(coreA)(perA),
+        label={[font=\small\bfseries]above:Virtual Board A}]
+        (boardA) {};
+
+    % Virtual Board B
+    \node[component] (coreB) at (8.5,2.1)
+        {Execution Core};
+
+    \node[peripheral] (perB) at (8.5,0.65)
+        {Virtual Peripheral};
+
+    \node[board, fit=(coreB)(perB),
+        label={[font=\small\bfseries]above:Virtual Board B}]
+        (boardB) {};
+
+    % Virtual Bus
+    \node[bus] (vbus) at (5,0.65)
+        {Virtual Bus};
+
+    % Internal connections
+    \draw[connection] (coreA) -- node[right, font=\scriptsize]
+        {Internal Software Interface} (perA);
+
+    \draw[connection] (coreB) -- node[right, font=\scriptsize]
+        {Internal Software Interface} (perB);
+
+    % Inter-board communication
+    \draw[connection] (perA.east) -- (vbus.west);
+    \draw[connection] (vbus.east) -- (perB.west);
+
+    % Orchestration
+    \draw[management] (orchestrator.south west) --
+        node[above left, font=\scriptsize, align=center]
+        {instantiates\\and configures} (boardA.north);
+
+    \draw[management] (orchestrator.south east) --
+        node[above right, font=\scriptsize, align=center]
+        {instantiates\\and configures} (boardB.north);
+
+    \draw[management] (orchestrator.south) --
+        node[right, font=\scriptsize]
+        {configures} (vbus.north);
+
+    \end{tikzpicture}
+
+    \caption{Modular architecture of a simulation instance, illustrating
+    the composition of Virtual Boards, Virtual Peripherals, and Virtual
+    Buses. The Simulation Orchestrator instantiates and connects the
+    components according to the simulation configuration.}
+    \label{fig:modular-architecture}
+\end{figure}
+
+A second contribution concerns the execution environment. The framework uses WebAssembly as an
+intermediate execution format and the WebAssembly Micro Runtime (WAMR) to execute firmware compiled
+into WebAssembly and subsequently translated into host-native code through Ahead-of-Time (AOT)
+compilation. Each Virtual Board is associated with an isolated Linux process, providing a
+process-level boundary between independently executing nodes. This approach establishes a common
+execution environment for the firmware considered in the proof of concept, without requiring a
+separate instruction set emulator for each target processor.
+The compilation pipeline and the runtime organization of firmware
+execution across isolated Virtual Boards are illustrated in
+Figure~\ref{fig:wasm-execution-environment}.
+
+\newpage
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        font=\small,
+        stage/.style={
+            draw,
+            rounded corners,
+            minimum width=2.5cm,
+            minimum height=0.85cm,
+            align=center,
+            fill=blue!7
+        },
+        runtime/.style={
+            draw,
+            rounded corners,
+            minimum width=3.0cm,
+            minimum height=0.75cm,
+            align=center,
+            fill=green!10
+        },
+        process/.style={
+            draw,
+            rounded corners,
+            dashed,
+            thick,
+            inner sep=0.3cm,
+            fill=gray!5
+        },
+        arrow/.style={
+            -{Stealth},
+            thick
+        },
+        labelarrow/.style={
+            -{Stealth},
+            thick,
+            font=\scriptsize
+        }
+    ]
+
+    % Compilation pipeline
+    \node[stage] (source) at (1.0,6.0)
+        {Firmware\\Source Code};
+
+    \node[stage] (wasm) at (6.0,6.0)
+        {WebAssembly\\Module};
+
+    \node[stage, fill=orange!12] (aot) at (12.0,6.0)
+        {AOT Compilation};
+
+    \node[stage, fill=purple!8] (native) at (6.0,4.0)
+        {Host-Native\\AOT Module};
+
+    \draw[arrow] (source) -- node[above, font=\scriptsize]
+        {Compilation} (wasm);
+
+    \draw[arrow] (wasm) -- node[above, font=\scriptsize]
+        {WAMR AOT Compiler} (aot);
+
+    \draw[arrow] (aot) -- (native);
+
+    % Host execution environment
+    \node[runtime, minimum width=3.4cm] (wamrA) at (3.0,1.0)
+        {WAMR Runtime};
+
+    \node[runtime, minimum width=3.4cm] (firmwareA) at (3.0,0.65)
+        {Firmware Execution};
+
+    \node[runtime, minimum width=3.4cm] (wamrB) at (9.0,1.0)
+        {WAMR Runtime};
+
+    \node[runtime, minimum width=3.4cm] (firmwareB) at (9.0,0.65)
+        {Firmware Execution};
+
+    % Process boundaries
+    \node[process, fit=(wamrA)(firmwareA),
+        label={[font=\small\bfseries]above:Virtual Board A}]
+        (processA) {};
+
+    \node[process, fit=(wamrB)(firmwareB),
+        label={[font=\small\bfseries]above:Virtual Board B}]
+        (processB) {};
+
+    % Runtime relationships
+    \draw[arrow] (wamrA) -- (firmwareA);
+    \draw[arrow] (wamrB) -- (firmwareB);
+
+    % Loading AOT module
+    \draw[labelarrow] (native.south west) --
+        node[left, align=center, font=\scriptsize, yshift=2pt]
+        {AOT module\\loaded by WAMR} (wamrA.north);
+
+    \draw[labelarrow] (native.south east) --
+        node[right, align=center, font=\scriptsize, yshift=2pt]
+        {AOT module\\loaded by WAMR} (wamrB.north);
+
+    % Host boundary
+    \node[draw, rounded corners, thick, inner sep=0.45cm,
+        fit=(processA)(processB),
+        label={[font=\small\bfseries]below:Host Linux Environment}]
+        (host) {};
+
+    \end{tikzpicture}
+
+    \caption{WebAssembly-based firmware execution pipeline.
+    Firmware is compiled into WebAssembly and translated into a
+    host-native AOT module. WAMR loads and executes the resulting
+    module within the dedicated Linux process associated with each
+    Virtual Board.}
+    \label{fig:wasm-execution-environment}
+\end{figure}
+
+The implementation also introduces mechanisms for connecting firmware execution to software-defined
+hardware behavior. The Internal Software Interface provides access to selected firmware state
+through shared memory and supports communication between the Execution Core and Virtual Peripheral
+components. The Virtual Interrupt Controller provides a software-managed mechanism for coordinating
+interrupt delivery. In addition, the runtime live-patching mechanism allows selected firmware
+functions to be redirected to proxy implementations defined by the simulation environment. By
+intercepting these functions, the framework can replace selected hardware-dependent operations
+with corresponding software behavior without requiring a complete rewrite of the firmware's
+hardware abstraction layer. DWARF debugging information and variable localization mechanisms
+further support the inspection and access of firmware variables at runtime.
+The interaction between runtime function interception, firmware-state
+localization, shared-memory access, and interrupt dispatch is illustrated
+in Figure~\ref{fig:firmware-hardware-integration}.
+
+\newpage
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        component/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=1.0cm,
+            text width=2.8cm,
+            font=\small,
+            fill=blue!5
+        },
+        mechanism/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.9cm,
+            text width=2.8cm,
+            font=\small,
+            fill=green!7
+        },
+        metadata/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.9cm,
+            text width=2.8cm,
+            font=\small,
+            fill=orange!10
+        },
+        boundary/.style={
+            draw,
+            dashed,
+            rounded corners,
+            thick,
+            inner sep=0.45cm
+        },
+        arrow/.style={
+            -{Stealth[length=2.5mm]},
+            thick
+        },
+        bidirectional/.style={
+            {Stealth[length=2.5mm]}-{Stealth[length=2.5mm]},
+            thick
+        },
+        arrowlabel/.style={
+            font=\scriptsize,
+            align=center,
+            fill=white,
+            inner sep=3pt
+        }
+    ]
+
+    % -------------------------------------------------
+    % Execution Core: firmware execution and live-patching
+    % -------------------------------------------------
+
+    \node[component] (firmware) at (-5.5,0)
+        {Firmware execution\\(WAMR)};
+
+    \node[mechanism] (hook) at (-5.5,-2.3)
+        {Runtime inline hook};
+
+    \node[mechanism] (proxy) at (-5.5,-4.1)
+        {Host-defined proxy function};
+
+
+    % -------------------------------------------------
+    % Execution Core: state localization and shared memory
+    % -------------------------------------------------
+
+    \node[metadata] (dwarf) at (-5.5,-7.0)
+    {DWARF debugging\\information};
+
+    \node[metadata] (glossary) at (0,-7.0)
+    {Shared variable\\glossary};
+
+    \node[mechanism] (memory) at (5.5,-7.0)
+    {Shared firmware\\linear memory};
+
+
+    % -------------------------------------------------
+    % Execution Core: interrupt handling
+    % -------------------------------------------------
+
+    \node[mechanism] (irqreader) at (0.0,-0.3)
+        {IRQ Channel Reader};
+
+    \node[mechanism] (vic) at (0.0,-2.7)
+        {Virtual Interrupt Controller\\(VIC)};
+
+    % -------------------------------------------------
+    % Virtual Peripheral: independent process
+    % -------------------------------------------------
+
+    \node[component] (peripheral) at (9.2,-3.6)
+        {Virtual Peripheral\\process};
+
+    % -------------------------------------------------
+    % Execution Core boundary
+    % -------------------------------------------------
+
+    \begin{scope}[on background layer]
+        \node[boundary, fit=
+            (firmware) (hook) (proxy)
+            (dwarf) (glossary) (memory)
+            (irqreader) (vic),
+            label={[font=\small\bfseries]above:Execution Core}
+        ] (corebox) {};
+    \end{scope}
+
+    % -------------------------------------------------
+    % Firmware function interception
+    % -------------------------------------------------
+
+    \draw[arrow] (firmware.south) --
+        node[arrowlabel, right, xshift=5pt]
+        {Hardware-dependent\\function call}
+        (hook.north);
+
+    \draw[arrow] (hook.south) --
+        node[arrowlabel, right, xshift=5pt]
+        {Redirection}
+        (proxy.north);
+
+    % -------------------------------------------------
+    % DWARF-based variable localization
+    % -------------------------------------------------
+
+    \draw[arrow]
+    (dwarf.east) --
+    node[arrowlabel, above, yshift=5pt]
+    {Variable locations}
+    (glossary.west);
+
+    \draw[arrow]
+    (glossary.east) --
+    node[arrowlabel, above, yshift=5pt]
+    {Resolve offsets}
+    (memory.west);
+
+    
+    % -------------------------------------------------
+    % Proxy access to firmware state
+    % -------------------------------------------------
+    
+    \draw[bidirectional]
+    (proxy.east)
+    to[out=0,in=180]
+    node[arrowlabel, above, pos=0.55, xshift=15pt, yshift=5pt]
+    {Read / write\\selected state}
+    (memory.north);
+    
+    
+    % -------------------------------------------------
+    % Virtual Peripheral access to shared memory
+    % -------------------------------------------------
+    
+    \draw[bidirectional]
+    (peripheral.south)
+    % -- ++(-1.0,0)
+    % -- ++(0,-1.2)
+    -- node[arrowlabel, below, xshift=35pt, yshift=-5pt]
+    {Selected buffers\\and firmware state}
+    (memory.east);
+
+    % -------------------------------------------------
+    % Interrupt notification and dispatch
+    % -------------------------------------------------
+
+    \draw[arrow]
+    (peripheral.north)
+    -- node[arrowlabel, above, xshift=50pt, yshift=10pt]
+    {Interrupt notification through IPC}
+    (irqreader.east);
+
+    \draw[arrow] (irqreader.south) --
+    node[arrowlabel, right, xshift=5pt]
+    {IRQ request}
+    (vic.north);
+
+    \end{tikzpicture}
+
+    \caption{Mechanisms connecting firmware execution with software-defined
+    hardware behavior. Runtime function interception redirects selected
+    firmware calls to host-defined proxy functions, while DWARF-based
+    variable localization enables access to selected firmware state through
+    shared memory. Virtual Peripherals can also request interrupt delivery
+    through the IRQ Channel Reader and the Virtual Interrupt Controller.}
+    \label{fig:firmware-hardware-integration}
+\end{figure}
+
+At the communication level, the Virtual Bus abstraction provides a common interface through which
+peripheral instances belonging to different Virtual Boards can exchange data. The separation
+between the peripheral-facing interface and the underlying transport implementation allows
+communication mechanisms to be selected through bus plugins. In the experimental configuration,
+this abstraction is realized through a point-to-point bus based on POSIX pipes, demonstrating that
+independent Virtual Boards can exchange data without directly accessing one another's firmware
+memory.
+The separation between peripheral-facing interfaces and the underlying
+transport implementation is illustrated in
+Figure~\ref{fig:virtual-bus-architecture}.
+
+\newpage
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        board/.style={
+            draw,
+            dashed,
+            rounded corners,
+            thick,
+            inner sep=0.4cm
+        },
+        component/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.9cm,
+            text width=2.8cm,
+            font=\small,
+            fill=blue!5
+        },
+        peripheral/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.9cm,
+            text width=2.8cm,
+            font=\small,
+            fill=green!7
+        },
+        interface/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.8cm,
+            text width=2.8cm,
+            font=\small,
+            fill=orange!10
+        },
+        transport/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.9cm,
+            text width=3.2cm,
+            font=\small,
+            fill=purple!8
+        },
+        arrow/.style={
+            -{Stealth[length=2.5mm]},
+            thick
+        },
+        bidirectional/.style={
+            {Stealth[length=2.5mm]}-{Stealth[length=2.5mm]},
+            thick
+        },
+        arrowlabel/.style={
+            font=\scriptsize,
+            align=center,
+            fill=white,
+            inner sep=3pt
+        }
+    ]
+
+    % -------------------------------------------------
+    % Virtual Board A
+    % -------------------------------------------------
+
+    \node[component] (coreA) at (-5.0,0)
+        {Execution Core};
+
+    \node[peripheral] (peripheralA) at (-5.0,-2.0)
+        {Virtual Peripheral A};
+
+    \node[interface] (interfaceA) at (-5.0,-3.8)
+        {Peripheral-facing\\bus interface};
+
+    \begin{scope}[on background layer]
+        \node[board, fit=(coreA) (peripheralA) (interfaceA),
+            label={[font=\small\bfseries]above:Virtual Board A}] {};
+    \end{scope}
+
+    % -------------------------------------------------
+    % Virtual Board B
+    % -------------------------------------------------
+
+    \node[component] (coreB) at (5.0,0)
+        {Execution Core};
+
+    \node[peripheral] (peripheralB) at (5.0,-2.0)
+        {Virtual Peripheral B};
+
+    \node[interface] (interfaceB) at (5.0,-3.8)
+        {Peripheral-facing\\bus interface};
+
+    \begin{scope}[on background layer]
+        \node[board, fit=(coreB) (peripheralB) (interfaceB),
+            label={[font=\small\bfseries]above:Virtual Board B}] {};
+    \end{scope}
+
+    % -------------------------------------------------
+    % Virtual Bus plugin and transport
+    % -------------------------------------------------
+
+    \node[transport] (plugin) at (0,-5.8)
+        {Virtual Bus plugin\\(point-to-point implementation)};
+
+    \node[transport] (pipes) at (0,-8.0)
+        {POSIX pipes\\(experimental transport)};
+
+    % -------------------------------------------------
+    % Local peripheral-to-interface connections
+    % -------------------------------------------------
+
+    \draw[arrow] (peripheralA) --
+        node[arrowlabel, right, xshift=5pt]
+        {Bus operations}
+        (interfaceA);
+
+    \draw[arrow] (peripheralB) --
+        node[arrowlabel, left, xshift=-5pt]
+        {Bus operations}
+        (interfaceB);
+
+    % -------------------------------------------------
+    % Interfaces connected to the bus plugin
+    % -------------------------------------------------
+
+    \draw[bidirectional]
+        (interfaceA.south)
+        -- ++(0,-0.5)
+        |- node[arrowlabel, near start, left]
+        {Common bus interface}
+        (plugin.west);
+
+    \draw[bidirectional]
+        (interfaceB.south)
+        -- ++(0,-0.5)
+        |- node[arrowlabel, near start, right]
+        {Common bus interface}
+        (plugin.east);
+
+    % -------------------------------------------------
+    % Concrete transport implementation
+    % -------------------------------------------------
+
+    \draw[arrow] (plugin.south) --
+        node[arrowlabel, right, xshift=5pt]
+        {Transport implementation}
+        (pipes.north);
+
+    \end{tikzpicture}
+
+    \caption{Virtual Bus architecture connecting peripheral instances
+    belonging to independent Virtual Boards. The peripheral-facing bus
+    interfaces are connected through a Virtual Bus plugin, which provides
+    the underlying transport mechanism. In the experimental configuration,
+    the point-to-point implementation uses POSIX pipes to exchange data
+    between the Virtual Peripherals.}
+    \label{fig:virtual-bus-architecture}
+\end{figure}
+
+The practical feasibility of integrating these mechanisms was examined through an experimental
+scenario involving two Virtual Boards, Oracle and Humanity. The Oracle board acts as a server and
+uses a virtual RTC timer to trigger its transmission process, while the Humanity board acts as a
+client and receives data through its virtual UART peripheral. The two UART instances communicate
+through the Virtual Bus. During execution, the server transmits the integer value \texttt{42},
+which is received by the client and read from its UART buffer following the corresponding
+interrupt notification.
+The experimental configuration and the end-to-end data path between the
+Oracle and Humanity boards are illustrated in
+Figure~\ref{fig:oracle-humanity-experiment}.
+
+This experiment provides evidence that the principal architectural components can operate together
+in an end-to-end execution scenario. In particular, it demonstrates the instantiation of multiple
+Virtual Boards, the execution of their respective firmware, the integration of Virtual Peripheral
+plugins, the use of live-patching to connect firmware operations to host-defined functionality,
+and the exchange of data through a Virtual Bus. The observed client-side log confirms the
+reception of the expected value.
+
+\newpage
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        board/.style={
+            draw,
+            dashed,
+            rounded corners,
+            thick,
+            inner sep=0.45cm
+        },
+        component/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.9cm,
+            text width=3.0cm,
+            font=\small,
+            fill=blue!5
+        },
+        peripheral/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.9cm,
+            text width=3.0cm,
+            font=\small,
+            fill=green!7
+        },
+        mechanism/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=0.9cm,
+            text width=3.0cm,
+            font=\small,
+            fill=orange!10
+        },
+        bus/.style={
+            draw,
+            rounded corners,
+            thick,
+            align=center,
+            minimum height=1.0cm,
+            text width=3.2cm,
+            font=\small,
+            fill=purple!8
+        },
+        arrow/.style={
+            -{Stealth[length=2.5mm]},
+            thick
+        },
+        bidirectional/.style={
+            {Stealth[length=2.5mm]}-{Stealth[length=2.5mm]},
+            thick
+        },
+        arrowlabel/.style={
+            font=\scriptsize,
+            align=center,
+            fill=white,
+            inner sep=3pt
+        }
+    ]
+
+    % =================================================
+    % ORACLE: SERVER BOARD
+    % =================================================
+
+    \node[peripheral] (rtc) at (-5,0)
+        {Virtual RTC timer};
+
+    \node[component] (servercore) at (-5,-2.0)
+        {Server firmware\\Execution Core};
+
+    \node[mechanism] (serverisr) at (-5,-4.0)
+        {ISR: \texttt{isr\_send()}\\Sets \texttt{send\_data}};
+
+    \node[mechanism] (serverwrite) at (-5,-6.0)
+        {Firmware call\\\texttt{uart\_write(42)}};
+
+    \node[mechanism] (serverpatch) at (-5,-8.0)
+        {Live-patched\\\texttt{uart\_write()}};
+
+    \node[peripheral] (serveruart) at (-5,-10.0)
+        {Virtual UART\\Server peripheral};
+
+    \begin{scope}[on background layer]
+        \node[board, fit=
+            (rtc) (servercore) (serverisr)
+            (serverwrite) (serverpatch) (serveruart),
+            label={[font=\small\bfseries]above:Oracle -- Server}
+        ] {};
+    \end{scope}
+
+    % =================================================
+    % HUMANITY: CLIENT BOARD
+    % =================================================
+
+    \node[peripheral] (clientuart) at (5,-10.0)
+        {Virtual UART\\Client peripheral};
+
+    \node[mechanism] (clientisr) at (5,-7.8)
+        {ISR: \texttt{isr\_recv()}\\Sets \texttt{recv\_data}};
+
+    \node[component] (clientcore) at (5,-5.5)
+        {Client firmware\\Execution Core};
+
+    \node[mechanism] (clientread) at (5,-3.3)
+        {Firmware call\\\texttt{uart\_read()}};
+
+    \node[mechanism] (clientbuffer) at (5,-1.2)
+        {UART receive buffer\\Value: \texttt{42}};
+
+    \begin{scope}[on background layer]
+        \node[board, fit=
+            (clientuart) (clientisr) (clientcore)
+            (clientread) (clientbuffer),
+            label={[font=\small\bfseries]above:Humanity -- Client}
+        ] {};
+    \end{scope}
+
+    % =================================================
+    % VIRTUAL BUS
+    % =================================================
+
+    \node[bus] (vbus) at (0,-12.0)
+        {Virtual Bus\\POSIX pipe transport};
+
+    % =================================================
+    % SERVER INTERNAL EXECUTION
+    % =================================================
+
+    \draw[arrow] (rtc.south) --
+        node[arrowlabel, right, xshift=5pt]
+        {Timer interrupt}
+        (servercore.north);
+
+    \draw[arrow] (servercore.south) --
+        node[arrowlabel, right, xshift=5pt]
+        {Interrupt handling}
+        (serverisr.north);
+
+    \draw[arrow] (serverisr.south) --
+        node[arrowlabel, right, xshift=5pt]
+        {Flag detected by firmware}
+        (serverwrite.north);
+
+    \draw[arrow] (serverwrite.south) --
+        node[arrowlabel, right, xshift=5pt]
+        {Runtime function redirection}
+        (serverpatch.north);
+
+    \draw[arrow] (serverpatch.south) --
+        node[arrowlabel, right, xshift=5pt]
+        {Updates shared state\\and sets \texttt{trigger}}
+        (serveruart.north);
+
+    % =================================================
+    % SERVER-TO-CLIENT COMMUNICATION
+    % =================================================
+
+    \draw[arrow]
+        (serveruart.south)
+        |- node[arrowlabel, above, yshift=-15.0]
+        {UART data exchange: \texttt{42}}
+        (vbus.west);
+
+    \draw[arrow]
+        (vbus.east)
+        -| node[arrowlabel, above, yshift=-15.0]
+        {UART data exchange: \texttt{42}}
+        (clientuart.south);
+
+    % =================================================
+    % CLIENT INTERNAL EXECUTION
+    % =================================================
+
+    \draw[arrow] (clientuart.north) --
+        node[arrowlabel, right, xshift=5pt]
+        {Reception and interrupt notification}
+        (clientisr.south);
+
+    \draw[arrow] (clientisr.north) --
+        node[arrowlabel, right, xshift=5pt]
+        {Interrupt flag detected}
+        (clientcore.south);
+
+    \draw[arrow] (clientcore.north) --
+        node[arrowlabel, right, xshift=5pt]
+        {Firmware reads received data}
+        (clientread.south);
+
+    \draw[arrow] (clientread.north) --
+        node[arrowlabel, right, xshift=5pt]
+        {Reads UART buffer}
+        (clientbuffer.south);
+
+    \end{tikzpicture}
+
+    \caption{End-to-end experimental communication scenario involving
+    the Oracle server board and the Humanity client board. The Virtual RTC
+    generates an interrupt that activates the server firmware. The firmware
+    subsequently invokes \texttt{uart\_write()}, which is redirected through
+    runtime live-patching to a host-defined implementation. The Virtual UART
+    peripheral then exchanges data through a Virtual Bus implemented using
+    POSIX pipes. On the client side, reception generates an interrupt that
+    allows the firmware to read the received value from its UART buffer.}
+    \label{fig:oracle-humanity-experiment}
+\end{figure}
+
+Taken together, these contributions establish the functional and architectural baseline targeted
+by this thesis. The implementation demonstrates that firmware execution, peripheral abstraction,
+interrupt coordination, runtime function interception, and inter-board communication can be
+integrated within a single software framework. The results should nevertheless be interpreted
+within the scope of the implemented proof of concept: they demonstrate the feasibility of the
+proposed architectural approach, rather than the completion of every capability identified in the
+ideal Compiled-SIL model.
+
+The contributions presented in this section establish the feasibility of the
+proposed Compiled-SIL approach and provide an initial implementation upon
+which further development can build. However, the experimental results
+validate only a subset of the capabilities envisioned by the methodology.
+Several aspects of the architecture remain subject to implementation
+constraints, while others have not yet been evaluated sufficiently to
+establish their correctness, reliability, or scalability. Identifying these
+constraints is therefore necessary to distinguish the capabilities
+demonstrated by the current prototype from those that remain objectives for
+future development.

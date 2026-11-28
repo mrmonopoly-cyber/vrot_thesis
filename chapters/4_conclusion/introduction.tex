@@ -1,0 +1,20 @@
+This thesis has investigated the challenges associated with the simulation and validation of
+heterogeneous distributed embedded systems, focusing on the limitations of existing approaches in
+providing a unified, hardware-independent execution environment. To address these challenges, the
+work proposed the Compiled Software-in-the-Loop (Compiled-SIL) methodology and developed an
+architectural foundation for its implementation. The proposed framework aims to decouple firmware
+execution from the underlying hardware architecture by combining WebAssembly-based execution,
+modular hardware abstractions, runtime function interception, and inter-process communication.
+Through this approach, the thesis explored how independently developed embedded applications can
+be executed and interconnected within a common software environment, without requiring dedicated
+instruction set emulators or physical hardware prototypes.
+
+This chapter concludes the work by reviewing the main contributions and evaluating the extent to
+which the proposed objectives have been achieved. It discusses the capabilities demonstrated by
+the implemented framework, highlighting the results obtained through the experimental scenario
+involving multiple Virtual Boards and their associated peripherals. The limitations encountered
+during the development and validation phases are also examined, distinguishing the architectural
+capabilities established by the current proof of concept from aspects that remain unimplemented or
+insufficiently validated. Finally, possible directions for future work are outlined, identifying
+the improvements required to evolve the proposed architecture towards a more complete and reliable
+simulation environment for heterogeneous embedded systems.
