@@ -1,0 +1,242 @@
+\section{Experimental Demonstration}
+\label{sec:experimental-demonstration}
+
+This section presents an end-to-end experiment designed
+to demonstrate the functional integration of the
+simulator's main components. While the previous section
+examined how the implementation realizes the
+architectural responsibilities of the proposed model,
+the experiment evaluates their interaction within a
+single simulation instance.
+
+The experiment focuses on a communication scenario
+involving multiple Virtual Boards and exercises the
+main runtime mechanisms required to execute firmware,
+interact with virtual hardware, handle asynchronous
+events, and exchange data between boards.
+
+The experiment is intended as a functional proof of
+concept rather than a performance evaluation. Its
+results demonstrate the integration of the implemented
+mechanisms, but do not establish timing accuracy,
+reliable message delivery under repeated transmissions,
+or scalability.
+
+\subsection*{Experiment Overview}
+
+To demonstrate the integration of the simulator's main
+components, an experimental scenario involving two
+Virtual Boards is considered. The experiment reproduces
+a simple inter-board communication system in which
+one board acts as a server (Oracle) and the other as
+a client (Humanity). Each board executes its own
+firmware within an independent Execution Core and
+uses a Virtual Peripheral to provide UART communication.
+
+The two UART Peripheral deployments are connected
+through a point-to-point Virtual Bus implemented using
+POSIX pipes. The server board also hosts an additional
+Virtual Peripheral implementing a timer. This timer
+generates an interrupt that initiates the server-side
+communication sequence. The server firmware responds
+to the event by requesting the transmission of an
+integer value. The server UART Peripheral forwards
+the resulting data through the Virtual Bus. On the
+client side, the receiving UART Peripheral generates
+an interrupt request, allowing the client firmware
+to process the received data.
+
+Figure~\ref{fig:experimental-setup} illustrates the
+organization of the experiment and the interactions
+between its components.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        component/.style={
+            draw,
+            rounded corners,
+            align=center,
+            minimum width=3.1cm,
+            minimum height=0.85cm,
+            font=\small
+        },
+        board/.style={
+            draw,
+            dashed,
+            rounded corners,
+            inner sep=0.35cm
+        },
+        bidirectional/.style={
+            {Stealth}-{Stealth},
+            thick
+        },
+        event/.style={
+            -{Stealth},
+            thick,
+            dashed
+        }
+    ]
+
+    % Oracle board
+    \node[component] (oracle_uart) at (0,0)
+        {UART Virtual Peripheral};
+
+    \node[component] (oracle_core) at (0,-1.8)
+        {Execution Core\\Oracle Firmware};
+
+    \node[component] (rtc) at (0,-3.6)
+        {RTC Timer Virtual Peripheral};
+
+    \node[board,
+        fit=(oracle_core)(oracle_uart)(rtc),
+        label={[font=\small\bfseries]above:Oracle -- Server Board}
+    ] (oracle_board) {};
+
+    % Humanity board
+    \node[component] (humanity_core) at (10,0)
+        {Execution Core\\Humanity Firmware};
+
+    \node[component] (humanity_uart) at (10,-1.8)
+        {UART Virtual Peripheral};
+
+    \node[board,
+        fit=(humanity_core)(humanity_uart),
+        label={[font=\small\bfseries]above:Humanity -- Client Board}
+    ] (humanity_board) {};
+
+    % Virtual Bus
+    \node[component, minimum width=2.5cm] (bus) at (5,-1.8)
+        {Point-to-Point\\Virtual Bus};
+
+    % Connections within Oracle
+    \draw[bidirectional]
+        (oracle_core) -- node[right,font=\scriptsize]
+        {UART interaction} (oracle_uart);
+
+    \draw[event]
+        (rtc) -- node[right,font=\scriptsize]
+        {Interrupt request} (oracle_core);
+
+    % Connections within Humanity
+    \draw[bidirectional]
+        (humanity_core) -- node[left,font=\scriptsize]
+        {UART interaction} (humanity_uart);
+
+    % Bus connections
+    \draw[bidirectional]
+        (oracle_uart.east) -- (bus);
+
+    \draw[bidirectional]
+        (bus) -- (humanity_uart);
+
+    \end{tikzpicture}
+    \caption{Experimental setup with two Virtual Boards
+    connected through a point-to-point Virtual Bus.}
+    \label{fig:experimental-setup}
+\end{figure}
+
+The scenario exercises independent firmware execution,
+Peripheral deployment, runtime interception of
+hardware-dependent operations, software interrupt
+handling, and inter-board communication. The experiment
+implementation and its associated configuration are
+available in the \texttt{vrot\_experiments} repository
+\cite{vrot_experiments}.
+
+The experiment produces separate log files for the server
+and client boards, named
+\texttt{cluster\_server.log} and
+\texttt{cluster\_client.log}, respectively.
+
+\subsection*{Experimental Results}
+
+The execution logs provide evidence of the interaction
+between the components involved in the experiment.
+On the server side, the timer interrupt triggers the
+firmware communication routine, which initiates the
+transmission of the integer value \texttt{42}. The
+server firmware performs two transmission attempts,
+each following a timer event.
+
+On the client side, the firmware waits for a receive
+interrupt. When the UART Peripheral signals the
+reception event, the client interrupt handler sets
+the corresponding flag. The application then reads
+the received value from the UART buffer. The relevant
+client log is reported below:
+
+\begin{verbatim}
+client:starting loop
+client:waiting message
+client:waiting message
+client:waiting message
+client:recv interrupt triggered
+client:received msg
+client:uart read: 42
+client:recv payload: 42
+\end{verbatim}
+
+The log confirms that the client receives the interrupt
+notification, processes the event, and reads the value
+\texttt{42}. The server performs a second transmission
+attempt, but the client firmware is designed to process
+only one message: after the first reception, it exits
+the waiting loop and terminates its main routine.
+
+The observed execution demonstrates the functional
+integration of firmware execution, runtime function
+interception, Peripheral interaction, software
+interrupt handling, and inter-board communication.
+It provides a proof of concept for a complete
+communication cycle between two Virtual Boards,
+without establishing timing accuracy, delivery
+reliability under repeated reception, or scalability.
+
+Beyond the end-to-end communication result, the experiment
+also exercises several implementation mechanisms of the
+simulator. Function redirection is demonstrated by
+replacing the server firmware's \texttt{uart\_write}
+function with the \texttt{server\_uart\_write} proxy
+through the live-patching interface. The experiment
+deploys multiple Virtual Peripherals, namely the two
+UART instances and the server-side timer, and connects
+the UART instances through a Virtual Bus implemented
+using POSIX pipes.
+
+The experiment also demonstrates direct access to
+selected firmware state. The simulation script
+associates firmware variables, including
+\texttt{uart\_buffer} and \texttt{trigger}, with the
+corresponding UART Peripheral interfaces. The
+\texttt{server\_uart\_write} proxy additionally uses
+\texttt{ctx.get\_var\_ptr} to obtain access to firmware
+variables and update their values. This illustrates
+the use of shared-memory-based state exchange between
+the Execution Core and Peripheral processes, without
+requiring the payload to be copied through the Virtual
+Bus at this stage.
+
+Finally, the experiment exercises software interrupt
+handling in both directions: the timer requests an
+interrupt on the server board to initiate transmission,
+while the receiving UART requests an interrupt on the
+client board to notify firmware of incoming data.
+
+The firmware also contains pointer-based references
+to fixed memory addresses, and the simulator exposes
+named firmware variables to Peripheral implementations
+through its runtime state-access mechanisms. However,
+this experiment does not independently demonstrate
+a general pointer-redirection mechanism or the
+relocation of arbitrary absolute memory references.
+
+Overall, the experiment demonstrates the functional
+integration of firmware execution, function
+redirection, Virtual Peripherals, Virtual Bus
+communication, direct access to selected firmware
+state, and software interrupt handling. It provides
+a proof of concept for a complete communication
+cycle between two Virtual Boards, without
+establishing timing accuracy, delivery reliability
+under repeated reception, or scalability.
