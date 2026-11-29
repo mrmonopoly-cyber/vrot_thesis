@@ -66,7 +66,212 @@ in the same environment (e.g., Simulink). It cannot naturally co-simulate a math
 alongside a node executing bare-metal C code, effectively breaking the network validation
 chain \cite{edwards1997design}.
 
-%TODO: add an image about the model
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tikzpicture}[
+    font=\sffamily,
+    >=Stealth,
+    node distance=0.8cm,
+    box/.style={
+        draw=#1!75!black,
+        fill=#1!8,
+        rounded corners=5pt,
+        thick,
+        align=center,
+        minimum width=3.5cm,
+        minimum height=1.3cm
+    },
+    smallbox/.style={
+        draw=#1!75!black,
+        fill=#1!8,
+        rounded corners=4pt,
+        thick,
+        align=center,
+        minimum width=3cm,
+        minimum height=0.9cm
+    },
+    arrow/.style={
+        ->,
+        thick,
+        draw=blue!65!black
+    },
+    feedback/.style={
+        ->,
+        thick,
+        draw=green!50!black
+    },
+    challenge/.style={
+        draw=red!75!black,
+        fill=red!5,
+        rounded corners=5pt,
+        thick,
+        align=center,
+        minimum height=1.4cm
+    }
+]
+
+% =================================================
+% TITLE
+% =================================================
+
+\node[
+    fill=blue!65!black,
+    text=white,
+    rounded corners=5pt,
+    minimum width=15cm,
+    minimum height=0.9cm,
+    font=\Large\bfseries
+] (title) at (0,0) {
+    Model-In-the-Loop (MIL)
+};
+
+\node[
+    below=0.15cm of title,
+    font=\small
+] (subtitle) {
+    Validate mathematical control logic before generating executable code
+};
+
+% =================================================
+% INPUT: CONTROL THEORY
+% =================================================
+
+\node[
+    box=gray,
+    below=1.2cm of subtitle,
+    xshift=-5.3cm
+] (theory) {
+    \textbf{Control Theory}\\
+    Mathematical Equations\\
+    Control Logic
+};
+
+% =================================================
+% SIMULATION ENVIRONMENT
+% =================================================
+
+\node[
+    smallbox=blue,
+    right=1.1cm of theory,
+] (controller) {
+    \textbf{Controller Model}\\
+    Simulink / Stateflow
+};
+
+\node[
+    smallbox=green,
+    right=2.3cm of controller
+] (plant) {
+    \textbf{Plant Model}\\
+    Simulated Environment
+};
+
+% Feedback loop
+\draw[arrow]
+    (theory.east) -- (controller.west);
+
+\draw[arrow]
+    (controller.east) --
+    node[above,font=\small] {Control Action}
+    (plant.west);
+
+\draw[feedback]
+    (plant.south) -- ++(0,-0.75)
+    -| node[pos=0.25,below,font=\small]
+    {Sensor Feedback}
+    (controller.south);
+
+% Simulation boundary
+\begin{scope}[on background layer]
+\node[
+    draw=blue!75!black,
+    fill=blue!3,
+    rounded corners=8pt,
+    thick,
+    fit=(controller)(plant),
+    inner sep=0.55cm,
+    label={[font=\bfseries\large,text=blue!65!black]
+    above:Simulation Environment}
+] (simulation) {};
+\end{scope}
+
+% =================================================
+% TOOLS
+% =================================================
+
+\node[
+    below=1.7cm of theory,
+    font=\large\bfseries
+] (tools-title) {Common MIL Tools};
+
+\node[
+    smallbox=blue,
+    below=0.55cm of tools-title,
+    minimum width=5.5cm,
+    minimum height=1.4cm
+] (simulink) {
+    \textbf{MATLAB / Simulink}\\
+    Stateflow\\
+    Block Diagrams and State Machines
+};
+
+\node[
+    smallbox=green,
+    right=0.8cm of simulink,
+    minimum width=5.5cm,
+    minimum height=1.4cm
+] (scade) {
+    \textbf{SCADE}\\
+    Synchronous Language\\
+    Formal Verification
+};
+
+% =================================================
+% CHALLENGE
+% =================================================
+
+\node[
+    challenge,
+    below=1.2cm of simulink,
+    minimum width=5.5cm
+] (homogeneous) {
+    \textbf{\color{green!40!black}Homogeneous Network}\\[4pt]
+    Simulink Model
+    $\longleftrightarrow$
+    Simulink Model\\
+    \textbf{Compatible}
+};
+
+\node[
+    challenge,
+    right=0.8cm of homogeneous,
+    minimum width=5.5cm
+] (heterogeneous) {
+    \textbf{\color{red!75!black}Heterogeneous Network}\\[4pt]
+    Simulink Model
+    $\not\leftrightarrow$
+    Bare-Metal C Code\\
+    \textbf{Not Naturally Supported}
+};
+
+\node[
+    below=0.5cm of homogeneous,
+    font=\bfseries\large,
+    text=red!75!black,
+    xshift=3cm
+] (limitation) {
+    Challenge: Homogeneity Requirement
+};
+
+\end{tikzpicture}
+}
+\caption{Model-in-the-Loop architecture, common modeling
+environments, and the homogeneity limitation.}
+\label{fig:mil_architecture}
+\end{figure}
+
 
 \paragraph*{Software in the Loop (SiL)}
 Software-in-the-Loop (SiL) testing involves taking the actual source code (e.g., C/C++) 
@@ -122,7 +327,283 @@ practically and economically unfeasible \cite{broy2006challenges}. It requires c
 refactoring boards into unified architectures (like AUTOSAR or SystemC) simply to allow
 them to communicate virtually with the newer nodes \cite{kramer2015autosar}.
 
-%TODO: add an image about the model
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tikzpicture}[
+    font=\sffamily,
+    >=Stealth,
+    box/.style={
+        draw=#1!75!black,
+        fill=#1!8,
+        rounded corners=5pt,
+        thick,
+        align=center,
+        minimum width=3cm,
+        minimum height=1cm
+    },
+    component/.style={
+        draw=#1!75!black,
+        fill=#1!8,
+        rounded corners=4pt,
+        thick,
+        align=center,
+        minimum width=2.8cm,
+        minimum height=0.85cm
+    },
+    arrow/.style={
+        ->,
+        thick,
+        draw=blue!65!black
+    },
+    challenge/.style={
+        draw=red!75!black,
+        fill=red!5,
+        rounded corners=5pt,
+        thick,
+        align=center,
+        minimum height=1.4cm
+    }
+]
+
+% =================================================
+% TITLE
+% =================================================
+
+\node[
+    fill=blue!65!black,
+    text=white,
+    rounded corners=5pt,
+    minimum width=16cm,
+    minimum height=0.9cm,
+    font=\Large\bfseries
+] (title) at (0,0) {
+    Software-in-the-Loop (SiL)
+};
+
+\node[
+    below=0.15cm of title,
+    font=\small
+] (subtitle) {
+    Execute actual embedded source code on a host PC using software-based hardware abstraction
+};
+
+% =================================================
+% INPUT SOURCE CODE
+% =================================================
+
+\node[
+    box=gray,
+    below=2.0cm of subtitle,
+    xshift=-6.5cm,
+    minimum width=3cm,
+    minimum height=1.3cm
+] (source) {
+    \textbf{Embedded Source Code}\\
+    C / C++\\
+    Target Application
+};
+
+% =================================================
+% HOST EXECUTION ENVIRONMENT
+% =================================================
+
+\node[
+    box=blue,
+    right=3.5cm of source,
+    minimum width=8cm,
+    minimum height=3.5cm
+] (host) {};
+
+\node[
+    above=0.05cm of host.north,
+    font=\bfseries\large,
+    text=blue!65!black
+] {Host PC (Linux / Windows x86\_64)};
+
+\node[
+    component=blue,
+    below left=1cm of host.north,
+    minimum width=3.2cm
+] (native) {
+    \textbf{Native Execution}\\
+    Host Compiler
+};
+
+\node[
+    component=green,
+    right=0.6cm of native,
+    minimum width=3.2cm
+] (stubs) {
+    \textbf{Hardware Abstraction}\\
+    Mocks / Software Stubs
+};
+
+\node[
+    component=green,
+    below=0.35cm of native,
+    minimum width=3.2cm
+] (plant) {
+    \textbf{Simulated Plant}\\
+    Virtual Environment
+};
+
+\node[
+    component=blue,
+    right=0.6cm of plant,
+    minimum width=3.2cm
+] (debug) {
+    \textbf{Debugging Tools}\\
+    GDB / Valgrind / ASan
+};
+
+% Input arrow
+\draw[arrow]
+    (source.east) --
+    node[above,font=\small] {Host Compilation}
+    (host.west);
+
+% Output
+\node[
+    box=green,
+    right=2.5cm of host,
+    minimum width=3cm,
+    minimum height=1.3cm
+] (results) {
+    \textbf{Test Results}\\
+    Logic Validation\\
+    Bug Detection
+};
+
+\draw[arrow]
+    (host.east) --
+    node[above,font=\small] {Execution}
+    (results.west);
+
+% =================================================
+% APPROACHES
+% =================================================
+
+\node[
+    below=1.2cm of source,
+    font=\large\bfseries
+] (approaches) {Key SiL Implementation Approaches};
+
+% Approach 1
+\node[
+    box=blue,
+    below=0.55cm of approaches,
+    minimum width=4.5cm,
+    minimum height=1.5cm
+] (mocking) {
+    \textbf{1. Mocking and Unit Testing}\\
+    Unity / CMock\\
+    Dependency Injection
+};
+
+% Approach 2
+\node[
+    box=green,
+    right=0.6cm of mocking,
+    minimum width=4.5cm,
+    minimum height=1.5cm
+] (autosar) {
+    \textbf{2. AUTOSAR Middleware}\\
+    Virtual Functional Bus (VFB)\\
+    Runtime Environment (RTE)
+};
+
+% Approach 3
+\node[
+    box=violet,
+    right=0.6cm of autosar,
+    minimum width=4.5cm,
+    minimum height=1.5cm
+] (systemc) {
+    \textbf{3. Virtual Prototyping}\\
+    SystemC / TLM\\
+    Hardware-Software Co-Simulation
+};
+
+% Descriptions
+\node[
+    below=0.2cm of mocking,
+    align=center,
+    font=\small,
+    text width=4.5cm
+] (mockdesc) {
+    Replace hardware calls with mocks;\\
+    requires architectural decoupling.
+};
+
+\node[
+    below=0.2cm of autosar,
+    align=center,
+    font=\small,
+    text width=4.5cm
+] (autosardesc) {
+    Abstract hardware through VFB;\\
+    requires AUTOSAR compliance.
+};
+
+\node[
+    below=0.2cm of systemc,
+    align=center,
+    font=\small,
+    text width=4.5cm
+] (systemdesc) {
+    Model hardware at TLM level;\\
+    often requires C++ adaptation.
+};
+
+% =================================================
+% CHALLENGE
+% =================================================
+
+\node[
+    challenge,
+    below=1.1cm of mockdesc,
+    minimum width=6.9cm,
+    minimum height=1.6cm
+] (homogeneous) {
+    \textbf{\color{green!40!black}Unified Architecture}\\[4pt]
+    AUTOSAR Board
+    $\longleftrightarrow$
+    AUTOSAR Board\\
+    Compatible SiL Environment
+};
+
+\node[
+    challenge,
+    right=0.7cm of homogeneous,
+    minimum width=6.9cm,
+    minimum height=1.6cm
+] (heterogeneous) {
+    \textbf{\color{red!75!black}Heterogeneous Architecture}\\[4pt]
+    Bare-Metal C
+    $\not\leftrightarrow$
+    AUTOSAR / SystemC\\
+    Requires Extensive Refactoring
+};
+
+\node[
+    below=0.45cm of homogeneous.south,
+    xshift=3.65cm,
+    font=\bfseries\large,
+    text=red!75!black
+] {
+    Challenge: Architectural Homogeneity and Refactoring
+};
+
+\end{tikzpicture}
+}
+\caption{Software-in-the-Loop architecture, implementation
+approaches, and integration challenges in heterogeneous
+embedded systems.}
+\label{fig:sil_architecture}
+\end{figure}
+
 
 \paragraph*{Processor-in-the-Loop (PiL)}
 While SiL verifies the logical correctness of the source code on a host PC, it fails to account 
@@ -155,7 +636,253 @@ Attempting to synchronize the simulated data injection across multiple independe
 processors introduces severe timing drift and non-determinism, rendering accurate network
 validation nearly impossible \cite{li2009effective}.
 
-%TODO: add an image about the model
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tikzpicture}[
+    font=\sffamily,
+    >=Stealth,
+    box/.style={
+        draw=#1!75!black,
+        fill=#1!8,
+        rounded corners=5pt,
+        thick,
+        align=center,
+        minimum width=3.2cm,
+        minimum height=1.1cm
+    },
+    component/.style={
+        draw=#1!75!black,
+        fill=#1!8,
+        rounded corners=4pt,
+        thick,
+        align=center,
+        minimum width=3cm,
+        minimum height=1cm
+    },
+    arrow/.style={
+        ->,
+        thick,
+        draw=blue!65!black
+    },
+    challenge/.style={
+        draw=red!75!black,
+        fill=red!5,
+        rounded corners=5pt,
+        thick,
+        align=center,
+        minimum height=1.5cm
+    }
+]
+
+% =================================================
+% TITLE
+% =================================================
+
+\node[
+    fill=blue!65!black,
+    text=white,
+    rounded corners=5pt,
+    minimum width=16cm,
+    minimum height=0.9cm,
+    font=\Large\bfseries
+] (title) at (0,0) {
+    Processor-in-the-Loop (PiL)
+};
+
+\node[
+    below=0.15cm of title,
+    font=\small
+] {
+    Execute cross-compiled firmware on a real target processor
+    using simulated environmental inputs
+};
+
+% =================================================
+% HOST PC
+% =================================================
+
+\node[
+    draw=blue!75!black,
+    fill=blue!3,
+    rounded corners=7pt,
+    thick,
+    minimum width=5.5cm,
+    minimum height=4.5cm,
+    below=1.5cm of title,
+    xshift=-4.5cm
+] (host) {};
+
+\node[
+    above=0.05cm of host.north,
+    font=\bfseries\large,
+    text=blue!65!black
+] {Host PC};
+
+\node[
+    component=blue,
+    below=0.6cm of host.north,
+    minimum width=4cm
+] (plant) {
+    \textbf{Plant Model}\\
+    MATLAB / Simulink
+};
+
+\node[
+    component=blue,
+    below=0.4cm of plant,
+    minimum width=4cm
+] (sensor) {
+    \textbf{Simulated Inputs}\\
+    Sensor Values
+};
+
+% =================================================
+% DEBUGGER
+% =================================================
+
+\node[
+    box=orange,
+    right=1.5cm of host,
+    minimum width=3.5cm,
+    minimum height=2cm
+] (debugger) {
+    \textbf{Hardware Debugger}\\
+    Lauterbach TRACE32\\
+    JTAG / SWD
+};
+
+% =================================================
+% TARGET BOARD
+% =================================================
+
+\node[
+    draw=green!65!black,
+    fill=green!3,
+    rounded corners=7pt,
+    thick,
+    minimum width=5cm,
+    minimum height=4.5cm,
+    right=1.5cm of debugger
+] (target) {};
+
+\node[
+    above=0.05cm of target.north,
+    font=\bfseries\large,
+    text=green!40!black
+] {Physical Target Board};
+
+\node[
+    component=green,
+    below=0.6cm of target.north,
+    minimum width=3.8cm
+] (cpu) {
+    \textbf{Microcontroller}\\
+    ARM Cortex-M
+};
+
+\node[
+    component=green,
+    below=0.4cm of cpu,
+    minimum width=3.8cm
+] (firmware) {
+    \textbf{Target Firmware}\\
+    Cross-Compiled Binary
+};
+
+% =================================================
+% DATA EXCHANGE
+% =================================================
+
+\draw[arrow]
+    (plant.east) -- ++(0.5,0)
+    |- node[pos=0.17,below,font=\small]
+    {}
+    (debugger.west);
+
+\draw[arrow]
+    (debugger.east) -- ++(0.5,0)
+    |- node[pos=1.5,below,font=\small]
+    {}
+    (cpu.west);
+
+\draw[arrow]
+    (cpu.west) -- ++(-0.5,0)
+    |- node[pos=0.25,below,font=\small]
+    {}
+    (plant.east);
+
+% =================================================
+% MULTI-BOARD SCALABILITY
+% =================================================
+
+\node[
+    below=1.3cm of host,
+    font=\large\bfseries
+] (scaling-title) at (0,-5.2) {
+    Scaling PiL to Distributed Systems
+};
+
+\node[
+    box=green,
+    below=0.6cm of scaling-title,
+    minimum width=3cm
+] (board1) {
+    \textbf{Board 1}\\
+    MCU A
+};
+
+\node[
+    box=green,
+    right=0.5cm of board1,
+    minimum width=3cm
+] (board2) {
+    \textbf{Board 2}\\
+    MCU B
+};
+
+\node[
+    box=green,
+    right=0.5cm of board2,
+    minimum width=3cm
+] (board3) {
+    \textbf{Board N}\\
+    MCU N
+};
+
+\node[
+    box=blue,
+    below=0.6cm of board2,
+    minimum width=4cm
+] (hostmulti) {
+    \textbf{Host PC}\\
+    Simulated Network
+};
+
+\draw[arrow] (hostmulti.north) -- (board1.south);
+\draw[arrow] (hostmulti.north) -- (board2.south);
+\draw[arrow] (hostmulti.north) -- (board3.south);
+
+% Synchronization challenge
+\node[
+    challenge,
+    below=0.8cm of hostmulti,
+    minimum width=10cm
+] (sync) {
+    \textbf{\color{red!75!black}Synchronization Challenge}\\[4pt]
+    Multiple independent debugger connections introduce timing drift\\
+    and non-deterministic data injection across physical processors
+};
+
+\end{tikzpicture}
+}
+\caption{Processor-in-the-Loop architecture showing host-target
+co-simulation, hardware debugger integration, and the
+synchronization challenges of multi-board testing.}
+\label{fig:pil_architecture}
+\end{figure}
+
 
 \paragraph*{Full System Instruction Set Emulation}
     To achieve hardware independence while testing the exact compiled target binary,
@@ -196,7 +923,170 @@ significant host CPU and memory overhead. Spawning an independent, heavy emulato
 every node in the network compounds this cost exponentially, making large-scale system simulation
 computationally prohibitive \cite{engblom2012simics}.
 
-%TODO: add an image about the model
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tikzpicture}[
+    font=\sffamily,
+    >=Stealth,
+    node distance=0.8cm and 1cm,
+    mainbox/.style={
+        draw=#1,
+        fill=#1!8,
+        rounded corners=5pt,
+        thick,
+        align=center,
+        minimum height=1.1cm,
+        minimum width=3cm
+    },
+    component/.style={
+        draw=blue!65!black,
+        fill=blue!6,
+        rounded corners=3pt,
+        thick,
+        align=center,
+        minimum width=2.5cm,
+        minimum height=0.85cm
+    },
+    arrow/.style={
+        ->,
+        thick,
+        draw=blue!65!black
+    },
+    challenge/.style={
+        draw=red!75!black,
+        fill=red!5,
+        rounded corners=5pt,
+        thick,
+        align=center
+    }
+]
+
+% Title
+\node[
+    fill=blue!65!black,
+    text=white,
+    rounded corners=5pt,
+    minimum width=15cm,
+    minimum height=0.85cm,
+    font=\Large\bfseries
+] (title) at (0,0) {
+    Full System Instruction Set Emulation
+};
+
+\node[
+    below=0.15cm of title,
+    font=\small
+] (subtitle) {
+    Execute the exact target binary without physical hardware
+};
+
+% Input
+\node[mainbox=gray, below left=1.5cm and 4.7cm of subtitle]
+(firmware) {
+    \textbf{Target Firmware}\\
+    Compiled Binary\\
+    (ARM / RISC-V)
+};
+
+% Host
+\node[
+    mainbox=blue,
+    right=2cm of firmware,
+    minimum width=7cm,
+    minimum height=3.1cm
+] (host) {};
+
+\node[
+    above=0.05cm of host.north,
+    font=\bfseries\large,
+    text=blue!65!black
+] {Host Machine (x86\_64)};
+
+\node[component, below=0.55cm of host.north]
+(cpu) {
+    \textbf{Virtual CPU}\\
+    Instruction Set Emulation
+};
+
+\node[component, below=0.35cm of cpu]
+(peripherals) {
+    \textbf{Virtual Peripherals}\\
+    Memory, Interrupts, UART
+};
+
+% Output
+\node[mainbox=green, right=3.5cm of host,
+      minimum width=3cm]
+(output) {
+    \textbf{Execution}\\
+    Firmware Behavior\\
+    Virtual I/O
+};
+
+% Main arrows
+\draw[arrow] (firmware.east) -- node[above,font=\small]
+{Load binary} (host.west);
+
+\draw[arrow] (host.east) -- node[above,font=\small]
+{Emulated execution} (output.west);
+
+% Technology section
+\node[
+    below=2.0cm of firmware,
+    font=\large\bfseries
+] (tools-title) at (0,-3.3) {Emulation Frameworks};
+
+\node[mainbox=blue, below=0.5cm of tools-title,
+      minimum width=5.5cm] (qemu) {
+    \textbf{QEMU}\\
+    Dynamic Binary Translation\\
+    Custom C-based Machine Models
+};
+
+\node[mainbox=green, right=0.8cm of qemu,
+      minimum width=5.5cm] (renode) {
+    \textbf{Renode}\\
+    Embedded System Emulation\\
+    Multi-node Virtual Topologies
+};
+
+% Challenge section
+\node[
+    challenge,
+    below=1.2cm of qemu,
+    minimum width=5.5cm,
+    minimum height=1.8cm
+] (model) {
+    \textbf{\color{red!75!black}Challenge 1: Hardware Model Complexity}\\[3pt]
+    Every target requires accurate models of\\
+    vendor-specific peripherals and interrupts
+};
+
+\node[
+    challenge,
+    right=0.8cm of model,
+    minimum width=5.5cm,
+    minimum height=1.8cm
+] (resources) {
+    \textbf{\color{red!75!black}Challenge 2: Resource Consumption}\\[3pt]
+    Multiple emulator instances increase\\
+    CPU and memory overhead
+};
+
+% Challenge heading
+\node[
+    below=0.45cm of qemu,
+    font=\bfseries\large,
+    text=red!75!black
+] (challenge-title) {Scalability Limitations};
+
+\end{tikzpicture}
+}
+\caption{Architecture of full-system instruction set emulation
+and its main scalability challenges.}
+\label{fig:full_system_emulation}
+\end{figure}
 
 \paragraph*{Firmware Rehosting and High Level Emulation (HLE)}
     Firmware rehosting via High-Level Emulation (HLE) is a methodology that sits 
@@ -231,7 +1121,155 @@ underlying execution engines like QEMU, simulating a network still requires orch
 independent instances, thereby inheriting the exact same inter-process synchronization bottlenecks
 as traditional emulation \cite{li2009effective}.
 
-%TODO: add an image about the model
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\small,
+    >=Stealth,
+    node distance=0.8cm and 1.0cm,
+    title/.style={
+        draw=none,
+        fill=blue!65!black,
+        text=white,
+        font=\bfseries,
+        minimum width=15.5cm,
+        minimum height=0.55cm,
+        align=center
+    },
+    firmware/.style={
+        draw=blue!65!black,
+        fill=blue!10,
+        rounded corners,
+        minimum width=2.7cm,
+        minimum height=0.9cm,
+        align=center
+    },
+    engine/.style={
+        draw=black!70,
+        fill=gray!15,
+        rounded corners,
+        minimum width=2.7cm,
+        minimum height=0.9cm,
+        align=center
+    },
+    model/.style={
+        draw=green!50!black,
+        fill=green!12,
+        rounded corners,
+        minimum width=2.7cm,
+        minimum height=0.9cm,
+        align=center
+    },
+    mechanism/.style={
+        draw=orange!75!black,
+        fill=orange!12,
+        rounded corners,
+        minimum width=3.0cm,
+        minimum height=0.85cm,
+        align=center
+    },
+    challenge/.style={
+        draw=red!70!black,
+        fill=red!8,
+        rounded corners,
+        minimum width=13.8cm,
+        minimum height=0.9cm,
+        align=center
+    },
+    arrow/.style={
+        ->,
+        thick
+    },
+    bidir/.style={
+        <->,
+        thick
+    }
+]
+
+% ------------------------------------------------
+% PART 1: SINGLE FIRMWARE REHOSTING
+% ------------------------------------------------
+
+\node[title] (t1) {HLE-based Firmware Rehosting};
+
+\node[firmware, below=0.55cm of t1] (fw)
+    {\textbf{Firmware Binary}\\
+     Compiled target code};
+
+\node[engine, below=0.85cm of fw] (cpu)
+    {\textbf{Execution Engine}\\
+     e.g., QEMU};
+
+\node[mechanism, below left=0.85cm and 0.65cm of cpu] (hal)
+    {\textbf{HAL/API Interception}\\
+     Function-call redirection};
+
+\node[mechanism, below right=0.85cm and 0.65cm of cpu] (mmio)
+    {\textbf{Dynamic MMIO Modeling}\\
+     Symbolic / input modeling};
+
+\node[model, below=0.9cm of hal] (halmodel)
+    {\textbf{Host-side HAL Models}\\
+     UART, GPIO, timers, etc.};
+
+\node[model, below=0.9cm of mmio] (mmiomodel)
+    {\textbf{MMIO Models}\\
+     Synthesized register values};
+
+% Execution flow
+\draw[arrow] (fw) -- (cpu);
+
+\draw[arrow] (cpu.south west) -- (hal.north);
+\draw[arrow] (cpu.south east) -- (mmio.north);
+
+\draw[bidir] (hal) -- (halmodel);
+\draw[bidir] (mmio) -- (mmiomodel);
+
+\node[
+    draw=green!50!black,
+    fill=green!5,
+    rounded corners,
+    fit=(halmodel)(mmiomodel),
+    inner sep=0.2cm,
+    label={[font=\bfseries\small,text=green!40!black]below:Host-side hardware behavior models}
+] (models) {};
+
+% ------------------------------------------------
+% PART 2: MULTI-NODE SCALABILITY
+% ------------------------------------------------
+
+\node[title, below=1.65cm of models] (t2)
+    {Multi-Firmware Rehosting: Scalability Challenge};
+
+\node[engine, below=0.65cm of t2] (q1)
+    {\textbf{QEMU Instance 1}\\ Firmware A};
+
+\node[engine, right=1.2cm of q1] (q2)
+    {\textbf{QEMU Instance 2}\\ Firmware B};
+
+\node[engine, right=1.2cm of q2] (q3)
+    {\textbf{QEMU Instance N}\\ Firmware N};
+
+\node[model, below=0.75cm of q2, minimum width=3.2cm] (network)
+    {\textbf{Network / Shared Environment}\\
+     Inter-node communication};
+
+\draw[bidir] (q1.south) -- ++(0,-0.35) |- (network.west);
+\draw[bidir] (q2.south) -- (network.north);
+\draw[bidir] (q3.south) -- ++(0,-0.35) |- (network.east);
+
+\node[challenge, below=0.85cm of network] (limitation)
+    {\textbf{Challenge:} Independent execution instances require external coordination,\\
+     introducing inter-process communication and synchronization overhead};
+
+\draw[arrow, red!70!black] (network) -- (limitation);
+
+\end{tikzpicture}%
+}
+\caption{High-Level Emulation (HLE) for firmware rehosting. Hardware-dependent operations are redirected to host-side models through HAL/API interception or dynamic MMIO modeling. Scaling to multiple firmware nodes still requires coordinating independent execution instances.}
+\label{fig:hle_firmware_rehosting}
+\end{figure}
 
 \paragraph*{Hardware In the Loop (HIL)}
 Hardware-in-the-Loop (HIL) represents the final and most authoritative testing phase prior 
@@ -271,4 +1309,188 @@ validation process back into the physical world, which is prohibitively expensiv
 eliminates the deep memory introspection and scalable fault-injection capabilities that virtual
 environments provide \cite{kim2020property}.
 
-%TODO: add an image about the model
+\begin{figure}[htbp]
+\centering
+
+\tikzset{
+    hil title/.style={
+        draw=none,
+        fill=blue!65!black,
+        text=white,
+        font=\bfseries,
+        minimum width=15.5cm,
+        minimum height=0.55cm,
+        align=center
+    },
+    hil ecu/.style={
+        draw=green!50!black,
+        fill=green!12,
+        rounded corners,
+        minimum width=3.0cm,
+        minimum height=1.0cm,
+        align=center
+    },
+    hil simulator/.style={
+        draw=blue!65!black,
+        fill=blue!10,
+        rounded corners,
+        minimum width=3.2cm,
+        minimum height=1.0cm,
+        align=center
+    },
+    hil io/.style={
+        draw=orange!75!black,
+        fill=orange!12,
+        rounded corners,
+        minimum width=3.0cm,
+        minimum height=1.0cm,
+        align=center
+    },
+    hil infrastructure/.style={
+        draw=black!70,
+        fill=gray!15,
+        rounded corners,
+        minimum width=3.0cm,
+        minimum height=0.9cm,
+        align=center
+    },
+    hil challenge/.style={
+        draw=red!70!black,
+        fill=red!8,
+        rounded corners,
+        minimum width=13.8cm,
+        minimum height=0.9cm,
+        align=center
+    }
+}
+
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+
+% =================================================
+% PART 1: SINGLE ECU HIL ARCHITECTURE
+% =================================================
+
+\node[hil title] at (0,0)
+    {Hardware-in-the-Loop: Single ECU Validation};
+
+% Main components
+\node[hil simulator] (host) at (-7.5,-1.6)
+    {\textbf{Real-Time Simulator}\\
+     RTOS / FPGA / Plant Model};
+
+\node[hil io] (io) at (0,-1.6)
+    {\textbf{Electrical I/O Interface}\\
+     ADC, DAC, PWM, CAN};
+
+\node[hil ecu] (ecu) at (7.5,-1.6)
+    {\textbf{Production ECU}\\
+     Target MCU + Firmware};
+
+% Signal exchange
+\draw[<->, thick]
+    (host.east) --
+    node[above, align=center]
+    {\scriptsize Simulated plant\\variables}
+    (io.west);
+
+\draw[<->, thick]
+    (io.east) --
+    node[above, align=center]
+    {\scriptsize Physical electrical\\signals}
+    (ecu.west);
+
+% Supporting components
+\node[hil infrastructure] (plant) at (-7.5,-3.5)
+    {\textbf{Simulated Plant}\\
+     Engine / Motor / Vehicle};
+
+\node[hil infrastructure] (fault) at (0,-3.5)
+    {\textbf{Signal Conditioning}\\
+     Electrical Fault Injection};
+
+\node[hil infrastructure] (monitor) at (7.5,-3.5)
+    {\textbf{ECU Monitoring}\\
+     Diagnostics / Responses};
+
+% Supporting connections
+\draw[<->, thick] (host.south) -- (plant.north);
+\draw[<->, thick] (io.south) -- (fault.north);
+\draw[<->, thick] (ecu.south) -- (monitor.north);
+
+% HIL test bench boundary
+\draw[
+    blue!55!black,
+    dashed,
+    rounded corners,
+    thick
+]
+    (-10.3,-4.50) rectangle (10.3,-0.50);
+
+\node[
+    font=\bfseries\small,
+    text=blue!55!black,
+    fill=white,
+    inner sep=2pt
+] at (0,-4.50)
+    {Physical HIL Test Bench};
+
+
+% =================================================
+% PART 2: MULTI-ECU INTEGRATION
+% =================================================
+
+\node[hil title] at (0,-5.35)
+    {Scaling HIL to a Distributed System};
+
+% Multiple physical ECUs
+\node[hil ecu] (ecu1) at (-4.5,-6.8)
+    {\textbf{ECU 1}\\Controller A};
+
+\node[hil ecu] (ecu2) at (0,-6.8)
+    {\textbf{ECU 2}\\Controller B};
+
+\node[hil ecu] (ecu3) at (4.5,-6.8)
+    {\textbf{ECU N}\\Controller N};
+
+% Inter-ECU communication
+\draw[<->, thick]
+    (ecu1.east) --
+    node[above] {\scriptsize CAN}
+    (ecu2.west);
+
+\draw[<->, thick, dashed]
+    (ecu2.east) --
+    node[above] {\scriptsize Network}
+    (ecu3.west);
+
+% Shared integration infrastructure
+\node[hil simulator, minimum width=4.2cm] (rig) at (0,-8.4)
+    {\textbf{Physical Integration Rig}\\
+     Shared plant and network infrastructure};
+
+% Connections to integration rig
+\draw[<->, thick]
+    (ecu1.south) -- ++(0,-0.45) -| (rig.west);
+
+\draw[<->, thick]
+    (ecu2.south) -- (rig.north);
+
+\draw[<->, thick]
+    (ecu3.south) -- ++(0,-0.45) -| (rig.east);
+
+% Main limitation
+\node[hil challenge] (limitation) at (0,-10.0)
+    {\textbf{Challenge:} High infrastructure and wiring costs, limited scalability,\\
+     and reduced system-level software observability};
+
+\draw[->, thick, red!70!black]
+    (rig.south) -- (limitation.north);
+
+\end{tikzpicture}%
+}
+
+\caption{Hardware-in-the-Loop (HIL) validation architecture. A real-time simulator reproduces the physical plant and exchanges electrical signals with a production ECU through dedicated I/O hardware. Extending the test bench to multiple interconnected ECUs requires a costly physical integration rig.}
+\label{fig:hil_architecture}
+
+\end{figure}
