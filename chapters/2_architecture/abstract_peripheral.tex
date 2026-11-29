@@ -37,7 +37,7 @@ the design of a virtual peripheral must overcome six architectural challenges:
         the firmware triggered peripheral actions (e.g., initiating a buffer transmission) 
         by writing to control registers. Because these routines are now intercepted 
         by assembly trampolines, the virtual peripheral must expose a software 
-        interface to receive these synchronous execution triggers from the 
+        interface to receive these asynchronous execution triggers from the 
         execution core.
 \end{itemize}
 
@@ -107,7 +107,7 @@ the framework naturally resolves the fundamental hardware challenges:
         to transmit data), the assembly trampoline redirects the execution flow to a custom
         proxy function. This intermediary function subsequently invokes the targeted
         deployment handler via the interface. This multi-stage redirection establishes
-        a direct, synchronous conduit, allowing the unmodified firmware to seamlessly actuate
+        a direct, asynchronous conduit, allowing the unmodified firmware to seamlessly actuate
         the independent peripheral process.
 \end{itemize}
 

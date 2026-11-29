@@ -1,0 +1,528 @@
+\section{Validation}\label{sec:validation}
+
+This section describes how the simulator implementation
+realizes the conceptual model introduced in
+Chapter~\ref{ch:conceptual_architecture}. The discussion
+is organized around the three main components of the
+proposed architecture:
+
+\begin{itemize}
+    \item Execution Core
+    \item Virtual Peripheral
+    \item Virtual Bus.
+\end{itemize}
+
+For each component,
+we examine how its implementation addresses the
+corresponding architectural responsibilities defined
+by the model. Particular attention is also given to
+the interactions between these components, explaining
+how firmware execution, virtual hardware functionality,
+and inter-board communication are integrated into
+a simulation instance.
+
+\subsection{Execution Core}
+\label{subsec:execution-core}
+
+The Execution Core implements the firmware execution
+environment defined by the conceptual model. Its purpose
+is to execute embedded applications within isolated host
+processes while preserving the mechanisms required for
+their interaction with the simulated hardware environment.
+As discussed in Chapter~\ref{ch:conceptual_architecture},
+this requires addressing three main challenges:
+
+\begin{itemize}
+    \item compatibility of bare-metal firmware with the host
+        compilation toolchain
+
+    \item differences between embedded physical memory and the host
+        memory model
+
+    \item loss of hardware-dependent behavior resulting from the
+        absence of physical peripherals and interrupt hardware.
+\end{itemize}
+
+The implementation addresses these challenges through
+a compilation and execution pipeline based on LLVM and
+the WebAssembly Micro Runtime (WAMR), a shared-memory
+model for firmware state, runtime function interception,
+and a software-based Virtual Interrupt Controller.
+The following discussion examines how these mechanisms
+realize the responsibilities assigned to the Execution
+Core by the conceptual model.
+
+\paragraph{Firmware Compilation and Toolchain Compatibility.}
+
+The conceptual model requires a compilation pipeline
+capable of processing embedded firmware and producing
+an executable representation suitable for the host
+environment. In particular, it identifies target-specific
+compiler extensions, inline assembly, and hardware-related
+linker symbols as potential obstacles to recompiling
+bare-metal applications.
+
+The implementation uses the LLVM compiler infrastructure
+to process firmware written in C and C++ and generate
+WebAssembly modules. This provides a common intermediate
+execution representation, independently of the original
+target microcontroller ISA. The resulting modules are
+subsequently processed by WAMR's Ahead-of-Time (AOT)
+compiler (\texttt{wamrc}), which generates native code
+for the Linux host architecture. The AOT modules are
+then loaded and executed within WAMR runtime instances
+associated with the respective Virtual Boards.
+
+To address source-level compatibility, the build process
+provides specific mechanisms for handling embedded
+compiler extensions and hardware-related linker symbols.
+Header injection is used to accommodate supported
+target-specific compiler constructs, while stub generation
+provides definitions for unresolved hardware-related
+symbols. However, the current toolchain does not
+automatically translate arbitrary target-specific inline
+assembly. Firmware containing unsupported instructions
+therefore requires manual source-level adaptation,
+typically by removing or commenting out the problematic
+instructions before compilation.
+
+Consequently, the implementation provides a compilation
+path that avoids emulating the original target processor's
+instruction set, but does not achieve the complete
+source compatibility envisioned by the conceptual model.
+Its applicability remains dependent on the compatibility
+of the firmware with the supported compilation pipeline.
+
+\paragraph{Memory Abstraction and Isolation.}
+
+The conceptual model requires firmware memory accesses
+to be reconciled with the virtual memory protections
+of the host operating system. In particular, embedded
+applications traditionally rely on a flat physical
+address space, whereas the host process operates within
+a protected virtual address space. The proposed model
+addresses this difference through a contiguous linear
+memory representation, allowing firmware execution
+to be separated from arbitrary host memory access.
+
+The implementation adopts the WebAssembly linear memory
+as the firmware memory space. Within the Execution Core,
+this memory is backed by a POSIX shared-memory region
+provisioned by the simulator. The WAMR runtime uses
+this region as the backing storage for firmware application
+memory, while other simulator components can map the
+same region into their own process address spaces.
+
+This organization provides two complementary properties.
+First, firmware executes within the memory model exposed
+by WebAssembly rather than directly accessing arbitrary
+host process memory. Second, the shared backing region
+allows selected firmware data to be accessed by the
+orchestrator and associated Virtual Peripherals without
+requiring data transfers between separate memory buffers.
+
+The implementation therefore provides the memory
+abstraction and sharing mechanisms required by the
+conceptual architecture. However, these mechanisms
+should not be interpreted as providing complete isolation
+between all simulator components: shared-memory mappings
+intentionally expose selected firmware state to external
+processes, and access synchronization must be handled
+by the mechanisms provided by the simulation.
+
+\paragraph{Restoring Hardware Semantics through Function Interception.}
+
+Providing an executable firmware representation and
+an isolated memory space does not, by itself, reproduce
+the behavior of the physical hardware. As identified
+in the conceptual model, hardware-dependent operations
+may rely on peripheral registers whose values are
+normally updated by autonomous hardware components.
+Within the simulation environment, these physical
+components are absent, and their corresponding memory
+locations cannot independently reproduce the expected
+hardware behavior.
+
+The implementation addresses selected hardware-dependent
+operations through runtime function interception. Rather
+than attempting to reproduce the behavior of every
+memory-mapped register, the simulator intercepts selected
+firmware function entry points in the native code generated
+by WAMR's AOT compiler. Dynamically generated trampolines
+redirect execution to simulator-defined proxy functions,
+which provide alternative implementations for the
+intercepted operations.
+
+These proxies can interact with the corresponding
+Virtual Peripherals through the Internal Software
+Interface, allowing hardware-related operations to be
+handled by independent software components. This
+mechanism restores selected interactions that would
+otherwise depend on absent physical hardware, while
+preserving the execution of the firmware application
+within the Execution Core.
+
+The current implementation therefore realizes the
+semantic restoration mechanism through function-level
+interception rather than through a complete emulation
+of peripheral registers. Its coverage is limited to
+the functions explicitly intercepted by the simulator,
+and it does not automatically resolve every possible
+hardware-dependent access. Further implementation
+details concerning function localization, proxy
+execution, and trampoline generation are provided
+in Appendix~\ref{app:live-patching}.
+
+\paragraph{Asynchronous Event Handling through the Virtual Interrupt Controller.}
+
+Function interception addresses synchronous interactions
+initiated by firmware, but it does not independently
+reproduce the asynchronous behavior of physical hardware
+interrupts. In the conceptual model, external events
+must be able to interrupt the normal firmware execution
+flow and activate the corresponding Interrupt Service
+Routine (ISR). Since the Execution Core operates within
+a host process without the target microcontroller's
+physical interrupt controller, this behavior must be
+provided through a software mechanism.
+
+The implementation introduces the Virtual Interrupt
+Controller (VIC) to receive and dispatch interrupt
+requests generated by Virtual Peripherals. Requests
+are communicated to the Execution Core through the
+Internal Software Interface and forwarded to the VIC
+through an IPC channel. The controller manages their
+dispatch to the corresponding firmware interrupt
+handlers through a software-managed execution mechanism
+based on POSIX threads and WAMR execution environments.
+
+The VIC also provides interrupt prioritization and
+a mechanism for coordinating interrupt execution with
+the firmware runtime. However, its operation represents
+a software approximation of hardware interrupt handling,
+rather than a complete reproduction of a microcontroller's
+interrupt controller and processor context-switching
+semantics. In particular, interrupt execution depends
+on host operating-system scheduling and does not provide
+cycle-accurate timing or deterministic preemption.
+The implementation therefore establishes a functional
+mechanism for delivering asynchronous events to firmware,
+without reproducing all the prioritization, nesting,
+masking, and context-restoration guarantees described
+by the conceptual model.
+
+Further implementation details concerning interrupt
+dispatch, worker management, and execution coordination
+are provided in Appendix~\ref{app:vic-implementation}.
+
+\subsection{Virtual Peripheral}
+\label{subsec:virtual-peripherals-implementation}
+
+\paragraph{Blueprint and Deployment Architecture.}
+
+The implementation follows the blueprint-deployment model
+introduced in Chapter~\ref{ch:conceptual_architecture}.
+Each Virtual Peripheral is provided as a plugin that defines
+the software implementation and configuration required to
+reproduce a specific hardware component. The simulator
+distinguishes between the plugin definition, which can be
+reused, and its deployment, which represents an active
+instance associated with a Virtual Board.
+
+During simulation initialization, the orchestrator loads
+the selected Peripheral plugins and creates their
+deployments. Each deployment runs in a dedicated Linux
+process, with its own runtime state and execution context.
+This process-based organization allows multiple instances
+of the same Peripheral implementation to coexist within
+a Virtual Board without sharing their private runtime
+state. Consequently, different hardware instances, such
+as multiple UART channels, can be represented by separate
+deployments originating from the same plugin.
+
+The deployment lifecycle is divided into an initialization
+phase and a runtime phase. During initialization,
+the \texttt{pe\_init} entry point receives the Peripheral's
+runtime context and the interface used to interact with
+the Execution Core. It initializes the deployment's
+internal state and registers the resources and callbacks
+required during execution. Once initialization is complete,
+the \texttt{pe\_main} entry point starts the Peripheral's
+runtime logic, which can execute continuously and create
+additional threads when required by its implementation.
+
+This organization separates reusable Peripheral
+implementations from their active instances, while
+providing each deployment with an independent process
+and runtime state. Further details concerning plugin
+loading, deployment initialization, and runtime lifecycle
+are provided in Appendix~\ref{app:virtual-peripheral}.
+
+\paragraph{Concurrent Execution and Lifecycle Coordination.}
+
+Running each Peripheral deployment in a separate process
+allows its runtime logic to execute independently of the
+firmware running in the associated Execution Core. A
+Peripheral can therefore perform operations such as
+monitoring communication channels, processing incoming
+data, or generating events while the firmware continues
+its execution. This provides process-level concurrency
+between the software components representing the CPU
+and its peripherals.
+
+To coordinate their lifecycle, the Execution Core and
+the Peripheral deployments associated with the same
+Virtual Board are assigned to a common Linux process
+group. The simulator can consequently use operating
+system signals to suspend or resume these processes
+together. This mechanism provides coordinated lifecycle
+control, for example when the simulation is paused or
+resumed, without requiring each Peripheral to implement
+a separate synchronization protocol with the Execution
+Core.
+
+This approach provides an operating-system-level
+approximation of the concurrency and lifecycle coupling
+of physical hardware. However, separate processes do
+not reproduce independent hardware clock domains or
+guarantee synchronized execution. The actual progress
+of each component remains subject to host operating
+system scheduling, and process-group suspension does
+not provide cycle-accurate state synchronization.
+
+\paragraph{Shared Memory and Firmware Interaction.}
+
+Virtual Peripherals may require direct access to firmware
+data structures to reproduce hardware operations such as
+buffer transmission and reception. The implementation
+provides this capability through the shared-memory
+mechanism exposed by the Internal Software Interface
+introduced in Appendix~\ref{app:pe-interface}. The
+Execution Core's WebAssembly linear memory is backed
+by a POSIX shared-memory region, which can also be mapped
+into the address space of the associated Peripheral
+processes.
+
+During deployment initialization, the simulator resolves
+the firmware variables required by each Peripheral and
+provides the corresponding memory references through
+the interface. These references allow the Peripheral
+to access selected locations within the firmware's
+linear memory directly. Since the processes map the
+same underlying memory region, data can be exchanged
+without introducing an additional copying step between
+the Execution Core and the Peripheral.
+
+This mechanism supports the interaction patterns
+required by peripherals that operate on firmware data
+buffers, including input, output, and bidirectional
+data exchange. However, access is limited to the
+variables explicitly exposed and associated with the
+Peripheral. Furthermore, although shared memory enables
+direct access to common data, it does not inherently
+provide synchronization or guarantee race-free access.
+Coordination between concurrent accesses must therefore
+be handled by the relevant runtime mechanisms.
+
+Further implementation details concerning memory
+allocation, variable localization, and the provisioning
+of shared-memory references are provided in
+Appendix~\ref{app:virtual-peripheral-interface}
+and Appendix~\ref{app:variable-localization}.
+
+\paragraph{Event Signaling and Peripheral Actuation.}
+
+The Internal Software Interface also provides the mechanisms
+required to exchange events between Virtual Peripherals
+and the Execution Core. These interactions follow two
+complementary paths, corresponding to interrupt generation
+by the Peripheral and hardware-operation requests initiated
+by firmware.
+
+In the first path, a Virtual Peripheral can request an
+interrupt when its runtime logic detects an event that
+must be handled by the firmware, such as the completion
+of a data reception. The request is communicated through
+the Internal Software Interface and forwarded to the
+Virtual Interrupt Controller (VIC) of the associated
+Execution Core. The VIC then manages its dispatch to
+the corresponding firmware interrupt handler. This
+mechanism allows independently executing Peripheral
+processes to notify the firmware of asynchronous events
+without directly executing interrupt handlers in their
+own process.
+
+The opposite interaction occurs when firmware initiates
+an operation that would normally be handled by physical
+hardware. In the implementation, selected firmware
+functions are intercepted through the live-patching
+mechanism described in Appendix~\ref{app:live-patching}.
+The corresponding proxy function replaces the original
+hardware-dependent operation and communicates a trigger
+notification to the associated Peripheral deployment
+through the Internal Software Interface. The Peripheral
+can then process the request within its own runtime
+logic. This mechanism provides a software path for
+actuating selected Peripheral operations despite the
+absence of the physical hardware and its memory-mapped
+register behavior.
+
+These mechanisms establish event-driven interaction
+in both directions: Peripherals can notify firmware
+through interrupt requests, while firmware operations
+can trigger Peripheral behavior through intercepted
+function calls. Their coverage is nevertheless limited
+to the interrupts and hardware-dependent operations
+explicitly supported by the implementation. In
+particular, interrupt dispatch remains subject to the
+software VIC and host operating system scheduling,
+while Peripheral actuation relies on the trigger
+mechanisms implemented for each supported operation.
+Consequently, the implementation provides functional
+event signaling without reproducing the complete timing
+and preemption semantics of physical hardware.
+
+\subsection{Virtual Bus}
+\paragraph{Bus Plugin Architecture and Lifecycle.}
+
+The implementation follows the plugin-based architecture
+defined by the conceptual model, allowing different
+communication mechanisms to be integrated without
+modifying the common interface used by Virtual
+Peripherals. Each Virtual Bus is provided as a plugin
+that defines the transport implementation and the
+configuration required to establish a communication
+link. The orchestrator is responsible for instantiating
+the selected Bus deployments according to the simulation
+topology.
+
+Unlike Virtual Peripheral deployments, Virtual Bus
+deployments do not require a continuously executing
+runtime process or a dedicated \texttt{loop} phase.
+Their lifecycle is initialization-oriented: the plugin
+initializes its internal state and provisions the
+operating-system resources required by its transport
+implementation. The resulting Bus interface is then
+made available to the orchestrator, which uses it to
+connect the appropriate Peripheral deployments.
+
+This organization separates the initialization of
+communication resources from the execution of the
+connected Peripherals. It also allows the Bus plugin
+to maintain transport-specific state independently
+of the internal implementation of each Peripheral.
+The current implementation therefore realizes the
+structural and initialization aspects of the
+blueprint-deployment model, without requiring every
+Bus implementation to introduce an additional
+continuously executing component.
+
+Further implementation details concerning the Bus
+plugin structure, initialization, and exported
+interface are provided in Appendix~\ref{app:virtual-bus}.
+
+\paragraph{Interface Provisioning and Topology.}
+
+Communication between Virtual Peripherals and a Virtual
+Bus is established through a common interface defined
+by the simulator. The implementation uses the
+\texttt{VrotBusVtable} structure, which exposes the
+operations required to transmit and receive data through
+the Bus. In particular, the interface provides the
+\texttt{read\_f} and \texttt{write\_f} function pointers,
+allowing Peripheral implementations to access the
+communication transport without depending on its
+underlying implementation.
+
+During simulation initialization, the orchestrator
+instantiates the required Bus plugins and associates
+them with the Peripheral deployments specified by
+the simulation topology. It retrieves the corresponding
+interface from each Bus and provisions it to the
+connected Peripherals through their runtime interface.
+Consequently, a Peripheral interacts with the Bus
+through the same operations regardless of the selected
+transport implementation.
+
+The orchestrator also enforces the connection constraints
+declared by the Bus plugin. For example, the
+\texttt{\%MAX\_NUM\_CONNETIONS} configuration parameter
+defines the maximum number of Peripheral endpoints
+that can be attached to a Bus instance. This allows
+the simulator to represent basic topological constraints,
+such as a point-to-point communication link that accepts
+only two endpoints.
+
+This mechanism separates the logical topology configured
+by the user from the transport-specific operations
+performed at runtime. The orchestrator establishes the
+connections, while the Peripheral accesses the resulting
+communication interface through the provisioned function
+pointers. Further details concerning interface
+provisioning and connection management are provided
+in Appendix~\ref{app:virtual-bus-interface}.
+
+\paragraph{Transport Implementation and Process Isolation.}
+
+The transport abstraction is demonstrated by the
+experimental point-to-point Bus plugin, which connects
+UART Peripheral deployments through POSIX pipes.
+The plugin provisions the operating-system communication
+resources during initialization and exposes the
+corresponding read and write operations through the
+\texttt{VrotBusVtable} interface. When a Peripheral
+transmits data, its write operation forwards the
+payload through the pipe-based transport. The receiving
+Peripheral obtains the data through its corresponding
+read operation.
+
+Since Virtual Boards and their Peripheral deployments
+execute in separate Linux processes, the pipe-based
+transport provides the IPC mechanism required to exchange
+data across these process boundaries. The connected
+Peripherals therefore do not need direct access to
+each other's process memory or internal runtime state.
+Instead, data is exchanged through the communication
+resources provisioned by the Bus implementation.
+
+This experimental implementation demonstrates that
+the common Bus interface can be backed by an operating
+system IPC mechanism while remaining independent of
+the Peripheral's internal communication logic. However,
+the current implementation provides a point-to-point
+transport based on POSIX pipes; it does not yet implement
+the broader range of transport mechanisms envisioned
+by the conceptual architecture, such as shared-memory
+ring buffers, sockets, or TCP/IP communication.
+
+\paragraph{Lifecycle Independence and Implementation Boundaries.}
+
+The initialization-oriented lifecycle of the Virtual Bus
+separates the provisioning of communication resources
+from the continuous execution of the connected Peripheral
+deployments. In the experimental implementation, the
+POSIX pipes provide the communication channel between
+the endpoints without requiring a dedicated Bus
+execution loop. This reduces the coupling between
+the transport mechanism and the runtime lifecycle
+of the connected Virtual Boards.
+
+However, this organization should not be interpreted
+as a complete realization of the lifecycle independence
+envisioned by the conceptual model. The current
+implementation demonstrates transport initialization
+and inter-process data exchange, but does not establish
+general resilience guarantees for communication
+resources when connected processes are suspended,
+restarted, or terminated. Such behavior depends on
+the underlying transport and its resource-management
+semantics.
+
+The implemented Virtual Bus therefore establishes
+the architectural separation between Peripheral
+communication and its underlying transport, and
+demonstrates inter-board communication through
+POSIX IPC. Support for alternative transport
+mechanisms, more general network topologies, and
+stronger lifecycle independence remains outside
+the scope of the current implementation.
