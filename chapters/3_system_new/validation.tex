@@ -52,7 +52,7 @@ The following discussion examines how these mechanisms
 realize the responsibilities assigned to the Execution
 Core by the conceptual model.
 
-\paragraph{Firmware Compilation and Toolchain Compatibility.}
+\subsubsection*{Firmware Compilation and Toolchain Compatibility.}
 
 The conceptual model requires a compilation pipeline
 capable of processing embedded firmware and producing
@@ -93,7 +93,7 @@ source compatibility envisioned by the conceptual model.
 Its applicability remains dependent on the compatibility
 of the firmware with the supported compilation pipeline.
 
-\paragraph{Memory Abstraction and Isolation.}
+\subsubsection*{Memory Abstraction and Isolation.}
 
 The conceptual model requires firmware memory accesses
 to be reconciled with the virtual memory protections
@@ -130,7 +130,7 @@ intentionally expose selected firmware state to external
 processes, and access synchronization must be handled
 by the mechanisms provided by the simulation.
 
-\paragraph{Restoring Hardware Semantics through Function Interception.}
+\subsubsection*{Restoring Hardware Semantics through Function Interception.}
 
 Providing an executable firmware representation and
 an isolated memory space does not, by itself, reproduce
@@ -173,7 +173,7 @@ details concerning function localization, proxy
 execution, and trampoline generation are provided
 in Appendix~\ref{app:live-patching}.
 
-\paragraph{Asynchronous Event Handling through the Virtual Interrupt Controller.}
+\subsubsection*{Asynchronous Event Handling through the Virtual Interrupt Controller.}
 
 Function interception addresses synchronous interactions
 initiated by firmware, but it does not independently
@@ -218,7 +218,39 @@ are provided in Appendix~\ref{app:vic-implementation}.
 \subsection{Virtual Peripheral}
 \label{subsec:virtual-peripherals-implementation}
 
-\paragraph{Blueprint and Deployment Architecture.}
+The Virtual Peripheral implements the software representation
+of hardware components associated with a Virtual Board.
+Its purpose is to provide the peripheral-specific behavior
+required by embedded firmware while executing independently
+from the Execution Core. As discussed in
+Chapter~\ref{ch:conceptual_architecture}, this requires
+addressing four main challenges:
+
+\begin{itemize}
+    \item deployment of reusable Peripheral implementations
+        as independent runtime instances
+
+    \item concurrent execution and lifecycle coordination
+        between the Execution Core and Peripheral processes
+
+    \item access to selected firmware memory locations
+        for data exchange
+
+    \item asynchronous event signaling and actuation of
+        Peripheral operations in response to firmware requests.
+\end{itemize}
+
+The implementation addresses these challenges through
+a plugin-based deployment architecture, Linux process
+isolation and lifecycle coordination, shared memory
+exposed through the Internal Software Interface, and
+event signaling mechanisms connecting Peripherals to
+the Execution Core. The following discussion examines
+how these mechanisms realize the responsibilities
+assigned to the Virtual Peripheral by the conceptual
+model.
+
+\subsubsection*{Blueprint and Deployment Architecture.}
 
 The implementation follows the blueprint-deployment model
 introduced in Chapter~\ref{ch:conceptual_architecture}.
@@ -258,7 +290,7 @@ and runtime state. Further details concerning plugin
 loading, deployment initialization, and runtime lifecycle
 are provided in Appendix~\ref{app:virtual-peripheral}.
 
-\paragraph{Concurrent Execution and Lifecycle Coordination.}
+\subsubsection*{Concurrent Execution and Lifecycle Coordination.}
 
 Running each Peripheral deployment in a separate process
 allows its runtime logic to execute independently of the
@@ -290,7 +322,7 @@ of each component remains subject to host operating
 system scheduling, and process-group suspension does
 not provide cycle-accurate state synchronization.
 
-\paragraph{Shared Memory and Firmware Interaction.}
+\subsubsection*{Shared Memory and Firmware Interaction.}
 
 Virtual Peripherals may require direct access to firmware
 data structures to reproduce hardware operations such as
@@ -330,7 +362,7 @@ of shared-memory references are provided in
 Appendix~\ref{app:virtual-peripheral-interface}
 and Appendix~\ref{app:variable-localization}.
 
-\paragraph{Event Signaling and Peripheral Actuation.}
+\subsubsection*{Event Signaling and Peripheral Actuation.}
 
 The Internal Software Interface also provides the mechanisms
 required to exchange events between Virtual Peripherals
@@ -383,7 +415,43 @@ event signaling without reproducing the complete timing
 and preemption semantics of physical hardware.
 
 \subsection{Virtual Bus}
-\paragraph{Bus Plugin Architecture and Lifecycle.}
+
+The Virtual Bus implements the communication mechanism
+between Virtual Peripherals belonging to different
+Virtual Boards. Its purpose is to provide a common
+interface for inter-board data exchange while abstracting
+the underlying transport and preserving the process
+isolation of the connected components. As discussed in
+Chapter~\ref{ch:conceptual_architecture}, this requires
+addressing four main challenges:
+
+\begin{itemize}
+    \item integration of different communication
+        transports through a common plugin architecture
+
+    \item provisioning of communication interfaces and
+        enforcement of the connection constraints defined
+        by the simulation topology
+
+    \item data exchange between Peripheral processes
+        belonging to independent Virtual Boards
+
+    \item separation of communication resource management
+        from the lifecycle of the connected components.
+\end{itemize}
+
+The implementation addresses these challenges through
+a plugin-based Bus architecture, a standardized
+communication interface defined by the
+\texttt{VrotBusVtable}, and transport-specific
+inter-process communication. The current proof of
+concept demonstrates these mechanisms through a
+point-to-point Bus implementation based on POSIX pipes.
+The following discussion examines how these mechanisms
+realize the responsibilities assigned to the Virtual
+Bus by the conceptual model.
+
+\subsubsection*{Bus Plugin Architecture and Lifecycle.}
 
 The implementation follows the plugin-based architecture
 defined by the conceptual model, allowing different
@@ -421,7 +489,7 @@ Further implementation details concerning the Bus
 plugin structure, initialization, and exported
 interface are provided in Appendix~\ref{app:virtual-bus}.
 
-\paragraph{Interface Provisioning and Topology.}
+\subsubsection*{Interface Provisioning and Topology.}
 
 Communication between Virtual Peripherals and a Virtual
 Bus is established through a common interface defined
@@ -462,7 +530,7 @@ pointers. Further details concerning interface
 provisioning and connection management are provided
 in Appendix~\ref{app:virtual-bus-interface}.
 
-\paragraph{Transport Implementation and Process Isolation.}
+\subsubsection*{Transport Implementation and Process Isolation.}
 
 The transport abstraction is demonstrated by the
 experimental point-to-point Bus plugin, which connects
@@ -495,7 +563,7 @@ the broader range of transport mechanisms envisioned
 by the conceptual architecture, such as shared-memory
 ring buffers, sockets, or TCP/IP communication.
 
-\paragraph{Lifecycle Independence and Implementation Boundaries.}
+\subsubsection*{Lifecycle Independence and Implementation Boundaries.}
 
 The initialization-oriented lifecycle of the Virtual Bus
 separates the provisioning of communication resources
