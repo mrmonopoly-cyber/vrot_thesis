@@ -1,0 +1,127 @@
+\section{Simulator Operating Principles}\label{sec:simulator-principles}
+
+The simulator is designed to reproduce the functional interactions of a
+heterogeneous embedded system by representing its main hardware and software
+elements through independent software components. Rather than emulating the
+underlying hardware in its entirety, the proposed approach provides an
+execution environment for embedded firmware and models the hardware
+functionalities required by that firmware through software-defined
+components.
+
+The simulation is organized around three main elements:
+\begin{itemize}
+    \item \textbf{Virtual Boards:}
+        provide separate execution environments for firmware applications.
+
+    \item \textbf{Virtual Peripherals:}
+        reproduce the behavior of the hardware interfaces required by those
+        applications.
+
+    \item \textbf{Virtual Buses:}
+        enable communication between different boards.
+\end{itemize}
+
+Figure~\ref{fig:simulator-operating-principles} illustrates the conceptual
+organization of these elements. Each Virtual Board hosts a firmware
+execution environment and the Virtual Peripherals required by its
+application. These peripherals mediate interactions between the firmware
+and the simulated hardware environment, while Virtual Buses provide the
+communication mechanisms connecting peripherals belonging to different
+boards.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        board/.style={
+            draw,
+            rounded corners,
+            thick,
+            minimum width=5.0cm,
+            minimum height=3.0cm,
+            align=center
+        },
+        component/.style={
+            draw,
+            rounded corners,
+            thick,
+            minimum width=3.8cm,
+            minimum height=0.8cm,
+            align=center,
+            fill=blue!5
+        },
+        bus/.style={
+            draw,
+            rounded corners,
+            thick,
+            minimum width=3.8cm,
+            minimum height=0.9cm,
+            align=center,
+            fill=orange!12
+        },
+        connection/.style={
+            <->,
+            thick,
+            >=Stealth
+        },
+        module/.style={
+            font=\small\bfseries
+        }
+    ]
+
+    % Virtual Boards
+    \node[board] (boardA) at (-3.5,2.3) {};
+    \node[board] (boardB) at (3.5,2.3) {};
+
+    \node[module] at ([yshift=-0.3cm]boardA.north) {Virtual Board A};
+    \node[module] at ([yshift=-0.3cm]boardB.north) {Virtual Board B};
+
+    % Board A components
+    \node[component] (fwA) at (-3.5,2.8)
+        {Firmware Execution};
+    \node[component] (perA) at (-3.5,1.4)
+        {Virtual Peripheral};
+
+    % Board B components
+    \node[component] (fwB) at (3.5,2.8)
+        {Firmware Execution};
+    \node[component] (perB) at (3.5,1.4)
+        {Virtual Peripheral};
+
+    % Internal relationships
+    \draw[connection] (fwA) -- (perA);
+    \draw[connection] (fwB) -- (perB);
+
+    % Virtual Bus
+    \node[bus] (vbus) at (0,-0.2) {Virtual Bus};
+
+    % Communication paths
+    \draw[connection] (perA.south) -- (vbus.north west);
+    \draw[connection] (perB.south) -- (vbus.north east);
+
+    % Simulator boundary
+    \node[
+        draw,
+        dashed,
+        rounded corners,
+        thick,
+        inner sep=0.45cm,
+        fit=(boardA)(boardB)(vbus),
+        label={[font=\small\bfseries]above:Simulator}
+    ] (simulator) {};
+
+    \end{tikzpicture}
+    \caption{Conceptual organization of the simulator, showing firmware
+    execution within Virtual Boards and inter-board communication through
+    Virtual Peripherals and a Virtual Bus.}
+    \label{fig:simulator-operating-principles}
+\end{figure}
+
+These elements are represented as independent modules with defined
+responsibilities and interfaces, allowing them to be combined to describe
+different system configurations. Their modular organization separates
+firmware execution, hardware abstraction, and inter-board communication,
+while allowing the simulator to coordinate their interactions.
+
+The following subsections introduce the principles governing these
+components and explain how their interactions allow the simulator to
+reproduce the behavior of a distributed embedded system.

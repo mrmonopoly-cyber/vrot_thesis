@@ -1,0 +1,44 @@
+The previous chapter introduced the Compiled-SIL model, defining the
+architectural principles and requirements for simulating heterogeneous
+embedded systems through a modular and software-oriented approach. Building
+on this model, this chapter presents the design and implementation of a
+simulator intended to demonstrate its feasibility and provide an initial
+functional implementation of the proposed architecture.
+
+The developed simulator aims to reproduce the essential interactions
+between heterogeneous embedded components without requiring the physical
+hardware on which the original firmware is intended to execute. To achieve
+this, firmware execution is based on WebAssembly, while hardware-dependent
+functionalities are represented through software-defined components.
+Virtual Boards provide independent execution environments, Virtual
+Peripherals reproduce the behavior of selected hardware interfaces, and
+Virtual Buses enable communication between independently executing boards.
+These elements are coordinated by a central simulation component, which
+assembles the system and manages the interaction between its constituent
+parts.
+
+The implementation follows the architectural principles established in
+Chapter~\ref{ch:conceptual_architecture}. In particular, it adopts a modular organization in
+which execution, hardware abstraction, and inter-component communication
+are handled by distinct components. This separation allows the simulator
+to represent different embedded configurations without requiring the
+simulation framework to be tightly coupled to a specific board or
+peripheral implementation. Furthermore, runtime mechanisms are introduced
+to bridge the gap between firmware execution and the software-defined
+hardware environment, allowing selected hardware interactions and firmware
+state to be handled during simulation.
+
+The purpose of this chapter is not to provide an exhaustive description
+of every implementation detail, but rather to explain the main principles
+underlying the simulator, its overall architecture, and how its components
+realize the model introduced in the previous chapter. Detailed information
+about internal interfaces, runtime mechanisms, and implementation-specific
+choices is provided in the appendices.
+
+Finally, the simulator is evaluated through experimental scenarios designed
+to demonstrate the integration of its main components. These experiments
+focus on the execution of firmware within Virtual Boards and the
+communication between them through software-defined peripherals and
+Virtual Buses. The results provide an initial validation of the proposed
+approach and establish the basis for discussing the contributions and
+remaining limitations of the implementation.
