@@ -1,0 +1,659 @@
+%!TEX root = ../main.tex
+
+\chapter{Appendix}\label{ax:demo}
+
+\section{Execution Core}\label{app:execution-core}
+
+The Execution Core is the central computational component of a
+Virtual Board. It is responsible for executing the target firmware
+within a WebAssembly sandbox and providing the runtime mechanisms
+required to interact with the simulated hardware environment.
+
+\subsection{Runtime Architecture}\label{app:execution-core-runtime}
+
+At the operating-system level, the orchestrator instantiates each
+Execution Core as a dedicated Linux process. This process separation
+provides isolation between the Execution Cores of different Virtual
+Boards, preventing ordinary memory accesses within one process from
+directly affecting the private memory of another. Communication and
+selected memory sharing between components are instead established
+explicitly through the framework's IPC and shared-memory mechanisms.
+
+Internally, the Execution Core follows a dual-thread architecture
+that separates firmware execution from the reception of asynchronous
+hardware events. Its two primary threads are:
+
+\begin{enumerate}
+    \item \textbf{Main Thread (Sandbox and VIC):}\\
+        The main thread initializes and manages the firmware execution
+        environment and the Virtual Interrupt Controller. It hosts
+        two principal subsystems:
+
+        \begin{itemize}
+            \item \textit{Firmware Sandbox:} This subsystem embeds
+                the WebAssembly Micro Runtime (WAMR) \cite{wamr2021},
+                which loads and executes the Ahead-of-Time (AOT)
+                compiled firmware on the host processor. Firmware
+                memory accesses are confined to the configured
+                WebAssembly linear-memory region, subject to the
+                WebAssembly execution model and the runtime's
+                memory-management mechanisms.
+
+            \item \textit{Virtual Interrupt Controller (VIC):}
+                The VIC manages the software representation of
+                hardware interrupts and their dispatch to firmware
+                Interrupt Service Routines (ISRs). It coordinates
+                interrupt priorities and the execution of ISR
+                workers, allowing the framework to reproduce selected
+                interrupt-handling and nesting behaviors without
+                requiring cycle-accurate CPU emulation.
+        \end{itemize}
+
+    \item \textbf{IRQ Channel Reader Thread:}\\
+        The second thread is dedicated to receiving asynchronous
+        interrupt requests from associated Virtual Peripherals.
+        It performs blocking reads on the Execution Core's IPC input
+        channels, avoiding the need for the firmware execution thread
+        to poll continuously for incoming events. When an interrupt
+        request arrives, the reader extracts its payload, such as
+        the requested IRQ line, and forwards it to the VIC for
+        subsequent dispatch.
+\end{enumerate}
+
+In addition to these two primary threads, the VIC manages a pool
+of worker threads dedicated to executing firmware interrupt
+handlers. Their operation is described in
+Section~\ref{app:vic-implementation}.
+
+\centerimage{execution_core}{General scheme of the Execution Core}
+\vspace{3em}
+
+
+\subsection{Shared Memory and WAMR Allocation}\label{app:execution-core-memory}
+
+One of the main initialization tasks of the Execution Core is
+configuring the WAMR execution environment. This introduces an
+important memory-management requirement: the firmware's linear
+memory must also be accessible to the Virtual Peripheral processes
+that interact with it.
+
+If the firmware's linear memory were allocated exclusively from
+the Execution Core's private process heap, other Linux processes
+would not be able to access the same memory region directly.
+Consequently, the shared-memory access required by the Peripheral
+architecture could not be established through ordinary
+process-local pointers.
+
+To address this requirement, the framework creates a POSIX
+shared-memory region whose configured size is obtained from the
+Board manifest's \texttt{\%MEM\_SIZE} category. This region provides
+the backing storage for the firmware's WebAssembly linear memory.
+Rather than relying on a private allocation for this region, the
+framework supplies the shared-memory allocation to WAMR through
+its custom allocator interface.
+
+The custom allocator is configured during runtime initialization
+by providing replacement memory-management functions, including
+\texttt{malloc}, \texttt{realloc}, and \texttt{free} callbacks.
+These functions distinguish between allocations requested for
+WAMR's internal runtime structures and allocations intended for
+the WebAssembly linear memory.
+
+When WAMR requests memory through the custom \texttt{malloc}
+callback, the framework examines the allocation-purpose flag
+supplied with the request. The allocation is then handled
+according to its purpose:
+
+\begin{itemize}
+    \item \textbf{Runtime Control Structures
+        (\texttt{Alloc\_For\_Runtime}):} When the allocation is
+        intended for WAMR's internal runtime structures, the
+        custom allocator delegates the request to the standard
+        Linux \texttt{malloc}. These allocations therefore remain
+        private to the Execution Core process.
+
+    \item \textbf{Firmware Linear Memory
+        (\texttt{Alloc\_For\_LinearMemory}):} When the allocation
+        is intended for the WebAssembly linear memory, the
+        framework checks that the requested size does not exceed
+        the capacity specified by the Board's
+        \texttt{\%MEM\_SIZE} parameter. If the request is within
+        this capacity, the allocator returns the base address of
+        the preallocated shared-memory region. It does not allocate
+        a separate subregion corresponding to the requested size:
+        WAMR receives the base address of the configured region
+        even when its request is smaller than the available
+        capacity.
+\end{itemize}
+
+Through this allocation mechanism, the preallocated POSIX
+shared-memory region serves as the backing storage for the
+firmware's linear memory. The shared region is mapped into the
+address space of the Execution Core and made available to the
+associated Virtual Peripheral processes. Each Peripheral receives
+access only to a limited set of pointers corresponding to selected
+locations within the firmware memory. These pointers refer to the
+appropriate mappings of the shared region within the respective
+process address spaces.
+
+Consequently, Peripherals can access the firmware variables and
+buffers exposed through their interfaces without requiring an
+intermediate data copy. Although the processes share the underlying
+memory region, they do not necessarily use identical virtual
+addresses to access it.
+
+This arrangement combines WebAssembly's linear-memory model with
+explicit host-level shared-memory mappings. The WebAssembly runtime
+continues to manage guest memory accesses within the configured
+linear-memory region, while Peripheral processes access only the
+locations made available through their respective interfaces.
+The shared-memory mechanism therefore provides the basis for
+exposing hardware-related state and implementing DMA-like data
+exchange. In the latter case, data can be exchanged through direct
+access to shared buffers rather than by transferring their
+contents through an additional copying step.
+
+\centerimage{wamr_linear_memory}{WAMR linear-memory allocation using POSIX shared memory}
+\vspace{3em}
+
+
+\subsection{Virtual Interrupt Controller}\label{app:vic-implementation}
+
+In addition to managing firmware memory, the Execution Core must
+handle asynchronous hardware interrupts generated by its associated
+Virtual Peripherals. This event-handling path begins with the
+IRQ Channel Reader Thread, which performs blocking reads on the
+relevant IPC channels. When a Peripheral signals an interrupt,
+the reader extracts the IRQ payload and forwards the request
+to the VIC.
+
+A conventional microcontroller handles interrupts through dedicated
+hardware mechanisms, including interrupt prioritization,
+processor-state preservation, and transfer of control to the
+corresponding ISR. Reproducing these operations at the instruction
+level would require the simulator to control the execution of
+individual processor instructions and maintain a virtual processor
+context. This is not the execution model adopted by the framework,
+which relies on AOT-compiled native code executed by WAMR.
+
+Instead, the framework implements interrupt dispatch through a
+software-managed execution model based on POSIX threads. The VIC
+uses a pool of dedicated ISR worker threads, each equipped with
+its own WAMR execution environment
+(\texttt{wasm\_exec\_env\_t}). All workers share the same
+WebAssembly module instance and its linear memory, while
+maintaining separate execution environments. This allows
+interrupt handlers to execute within the same module context
+and access the firmware state used by the main execution thread.
+
+The worker pool is managed using a custom chunk-based dynamic
+array structure, referred to internally as a \texttt{span},
+which supports the management of available ISR workers.
+
+The lifecycle and priority of interrupt requests are managed
+by a Dispatcher within the VIC. Its operation relies on the
+following data structures:
+
+\begin{itemize}
+    \item \textbf{SPSCQ (Single-Producer /
+        Single-Consumer Queue):} Interrupt requests received
+        by the IRQ Channel Reader Thread are forwarded through
+        an atomic single-producer, single-consumer queue.
+        This allows the reader and Dispatcher to exchange
+        requests without requiring a conventional mutex around
+        each queue operation.
+
+    \item \textbf{MinHeap Priority Queue:} The Dispatcher uses
+        a MinHeap to organize pending interrupt requests
+        according to their configured priority. This provides
+        an efficient mechanism for selecting the next interrupt
+        to dispatch and managing interrupt nesting according
+        to the framework's priority rules.
+\end{itemize}
+
+To coordinate the execution of the main firmware thread and
+the ISR worker threads, the Dispatcher uses a custom POSIX
+signal protocol. In particular, the implementation uses
+\texttt{SIGPOLL} and \texttt{SIGCONT} as part of its
+thread-suspension and resumption mechanism. Signals are directed
+to specific threads using \texttt{pthread\_kill()}, rather than
+being delivered indiscriminately to the process.
+
+When an interrupt with sufficient priority must be serviced,
+the Dispatcher sends a signal to the thread currently executing
+Wasm code. The corresponding custom signal handler invokes
+the POSIX \texttt{sigsuspend} function, causing that thread
+to wait until an appropriate subsequent signal is delivered.
+The Dispatcher can therefore suspend the interrupted execution
+thread while an ISR worker is selected to handle the incoming
+interrupt.
+
+Once the target thread has entered the suspended state, the
+Dispatcher selects an available worker from the \texttt{span}
+pool and associates it with the corresponding ISR function.
+The worker executes the handler using its own WAMR execution
+environment, while sharing the module instance and linear
+memory with the other execution workers. When the ISR completes,
+the Dispatcher coordinates the worker's return to its idle
+state and signals the previously suspended thread to resume.
+This mechanism allows the interrupted firmware execution to
+continue from its suspended point after the ISR has been
+serviced.
+
+The use of \texttt{pthread\_kill()}, \texttt{sigsuspend()},
+and custom signal handlers provides a host-level mechanism
+for coordinating the execution of these threads. The resulting
+behavior is a software approximation of interrupt-driven
+execution: it supports interrupt dispatch and nesting according
+to the VIC's scheduling logic, but does not reproduce the
+cycle-level timing or hardware context-switch semantics of a
+physical microcontroller.
+
+\centerimage{vic}{VIC architecture and interrupt-dispatch flow}
+\vspace{3em}
+
+
+\subsection{Summary}\label{app:execution-core-summary}
+
+The Execution Core combines three principal mechanisms to
+provide its runtime functionality:
+
+\begin{itemize}
+    \item \textbf{Firmware Execution:} WAMR provides the
+        execution environment for the AOT-compiled firmware,
+        while the custom allocator configures its linear memory
+        to use a POSIX shared-memory region.
+
+    \item \textbf{Shared-Memory Access:} The shared-memory
+        region allows associated Virtual Peripheral processes
+        to access selected firmware variables and buffers
+        through the interfaces provided by the framework.
+        This supports direct data exchange and the exposure
+        of hardware-related state.
+
+    \item \textbf{Asynchronous Interrupt Handling:} The IRQ
+        Channel Reader Thread receives peripheral interrupt
+        requests, while the VIC manages their dispatch through
+        its request queue, priority structure, and ISR worker
+        pool. POSIX signals coordinate the suspension and
+        resumption of execution threads, providing a
+        software-managed mechanism for interrupt dispatch
+        and nesting.
+\end{itemize}
+
+Together, these mechanisms establish the Execution Core's
+runtime environment and its interaction with the surrounding
+Virtual Peripherals. Firmware executes within the WAMR
+environment, while selected memory locations and interrupt
+operations are exposed through the framework's internal
+interfaces. The following section examines these interfaces
+in greater detail, explaining how the Execution Core and
+Peripheral processes exchange data and coordinate hardware
+events.
+
+\subsection{Internal Software Interface}\label{app:pe-interface}
+
+The Internal Software Interface defines the communication boundary
+between an Execution Core and the Virtual Peripherals associated with
+the same Virtual Board. Since these components execute as independent
+Linux processes, they cannot rely on ordinary function calls or direct
+access to one another's private process memory. Instead, their
+interaction is mediated by an interface provided by the simulation
+framework, which exposes the resources and operations required by
+each Peripheral to interact with the firmware execution environment.
+
+The overall organization of the interface within a Virtual Board is
+illustrated in Figure~\ref{fig:vrot_scheme}. The interface connects
+the Execution Core with its associated Virtual Peripherals, providing
+the mechanisms required for data exchange and interrupt requests.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{vrot_scheme}
+    \caption{General architecture of a simulation instance, highlighting
+    the interaction between Execution Cores and Virtual Peripherals.}
+    \label{fig:vrot_scheme}
+\end{figure}
+
+The interface is exposed to Virtual Peripherals through the
+\texttt{VrotPE} hardware abstraction structure. This structure provides
+the boundary between the Execution Core and the Peripheral
+implementation, allowing the latter to access selected firmware state
+and request hardware-related events without depending on the internal
+implementation of the Execution Core.
+
+Two main mechanisms are provided through this interface:
+shared-memory access and interrupt triggering.
+
+\paragraph{Shared-memory access.}
+
+The Execution Core makes selected regions of the firmware's
+WebAssembly linear memory accessible to the associated Virtual
+Peripherals through shared-memory mappings. This allows a Peripheral
+to access specific firmware variables and buffers directly, without
+requiring their contents to be transferred through an intermediate
+message or serialization mechanism.
+
+The memory region is backed by POSIX shared memory and mapped into
+the address spaces of the processes that require access to it.
+Consequently, the same physical memory region can be accessed through
+different virtual addresses in the Execution Core and Peripheral
+processes. The interface provides the Peripheral with the references
+required to access selected locations, rather than exposing the
+entire memory space indiscriminately.
+
+This mechanism is particularly useful for representing hardware
+operations involving shared data buffers. For example, a Virtual
+Peripheral can update a receive buffer that is subsequently read by
+the firmware, or inspect a buffer populated by the firmware before
+processing a transmission request. Since both processes operate on
+the same underlying memory region, these exchanges do not require
+an additional copying step.
+
+However, shared-memory access does not inherently provide
+synchronization between the participating processes. The interface
+makes the selected memory locations accessible, but consistency
+and coordination between concurrent accesses must be handled by
+the mechanisms implemented by the simulation components.
+
+\paragraph{Interrupt triggering.}
+
+In addition to memory access, the Internal Software Interface provides
+a mechanism through which Virtual Peripherals can notify the Execution
+Core of hardware events requiring firmware attention. These requests
+are forwarded to the Virtual Interrupt Controller (VIC), which is
+responsible for dispatching them to the corresponding firmware
+interrupt handlers.
+
+This mechanism separates the generation of a hardware event from
+its handling by the firmware. A Peripheral is responsible for
+detecting or producing the event associated with its modeled
+hardware functionality, while the Execution Core and its VIC
+manage the delivery of the corresponding interrupt to the firmware.
+The Peripheral therefore does not directly execute the firmware's
+interrupt handler or control its execution context.
+
+The internal organization of the VIC and its interrupt-dispatch
+mechanism is described in Appendix~\ref{app:vic-implementation}.
+
+\paragraph{Interface initialization and component decoupling.}
+
+The Internal Software Interface is established during the
+initialization of the simulation. The orchestrator coordinates
+the deployment of the Execution Core and its associated
+Peripherals, resolving the resources and interface references
+required for their interaction. Once initialized, the components
+communicate through the provided interface rather than accessing
+each other's internal implementation details.
+
+This organization separates the responsibilities of the two
+component types. The Execution Core manages firmware execution,
+linear memory, and interrupt dispatch, whereas each Virtual
+Peripheral implements the behavior of its corresponding hardware
+component. The Internal Software Interface provides the contract
+between these responsibilities, allowing different Peripheral
+implementations to interact with the same execution environment
+through a common abstraction.
+
+Overall, the interface provides the mechanisms required for
+Virtual Peripherals to exchange data with firmware and notify
+the Execution Core of hardware events. Together, shared-memory
+access and interrupt triggering establish the internal interaction
+model of a Virtual Board, while preserving the process separation
+between firmware execution and hardware abstraction.
+
+\section{Virtual Peripheral}\label{app:virtual-peripheral}
+
+A Virtual Peripheral is the active runtime component responsible for
+reproducing the behavior of a hardware peripheral within a Virtual
+Board. It operates independently of the Execution Core and interacts
+with the firmware through the Internal Software Interface
+(\texttt{VrotPE}). This organization allows hardware-specific
+functionality to be implemented separately from the firmware
+execution environment, while preserving the communication mechanisms
+required to reproduce their interaction.
+
+The implementation distinguishes between the Peripheral plugin,
+which defines the reusable structure and behavior of a peripheral,
+and its runtime deployment, which represents an active instance
+within a simulation. A single plugin can therefore be used to
+instantiate multiple independent Peripheral processes, each
+maintaining its own execution state.
+
+\subsection{Deployment Architecture}\label{app:virtual-peripheral-deployment}
+
+A Peripheral plugin provides the blueprint from which runtime
+deployments are created. During simulation initialization, the
+orchestrator uses the plugin configuration to determine the resources
+required by each instance and establish its connections with
+the corresponding Execution Core and, when required, Virtual Bus.
+
+Each deployment executes in its own Linux process. This process
+separation allows the Peripheral to maintain its internal state
+independently of the Execution Core and other Peripheral deployments.
+It also permits multiple instances of the same plugin to coexist
+within a Virtual Board without sharing their private runtime state.
+
+The deployment architecture is illustrated in
+Figure~\ref{fig:virtual-peripheral-deployment}. A reusable Peripheral
+blueprint is used to create an active deployment, which receives
+its own state memory and the interfaces required to interact with
+the simulation environment.
+
+\centerimage{virtual_peripheral}{Blueprint to Deployment architecture of a Virtual Peripheral process}
+\label{fig:virtual-peripheral-deployment}
+
+The active deployment is connected to the Execution Core through
+the \texttt{VrotPE} C-ABI interface. The orchestrator provides this
+interface during initialization, allowing the Peripheral to access
+the resources exposed by the Execution Core without depending on
+its internal implementation. When the Peripheral requires external
+communication, the corresponding Virtual Bus interface is also
+provided.
+
+\subsection{Runtime Lifecycle}\label{app:virtual-peripheral-lifecycle}
+
+The lifecycle of a Virtual Peripheral deployment is divided into
+two main phases: initialization and continuous execution. These
+phases are associated with the initialization and main-loop
+functions declared by the Peripheral plugin.
+
+\paragraph{State initialization.}
+
+Before the Peripheral begins execution, the orchestrator allocates
+a POSIX shared-memory region for its private runtime state. The
+size of this region is determined by the memory requirement declared
+in the plugin configuration. The resulting memory is associated
+with the deployment and is passed to the Peripheral through the
+\texttt{p\_self} pointer.
+
+The orchestrator also provides a pointer to the instantiated
+\texttt{VrotPE} interface. The Peripheral initialization function,
+typically implemented as \texttt{pe\_init}, uses these references
+to initialize its internal data structures and configure the
+resources required during execution. This may include registering
+callbacks, preparing shared-memory references, and configuring
+the communication mechanisms exposed by the interface.
+
+\paragraph{Autonomous execution.}
+
+After initialization, the orchestrator starts the Peripheral's
+main execution function, typically implemented as
+\texttt{pe\_main}. This function is designed as a continuous
+execution routine and runs within the dedicated Peripheral
+process.
+
+The Peripheral can perform its operations independently of the
+firmware execution thread. Its implementation may also create
+additional POSIX threads to handle concurrent activities, such
+as receiving and transmitting data. Synchronization mechanisms,
+including condition variables, can be used to coordinate these
+activities and manage the Peripheral's internal state.
+
+The orchestrator assigns the Peripheral process to the same
+operating-system process group as its associated Execution Core.
+This allows the simulation controller to suspend or resume
+the processes belonging to a Virtual Board through process-group
+signals, such as \texttt{SIGSTOP} and \texttt{SIGCONT}. In this
+way, the Execution Core and its associated Peripherals can be
+paused and resumed together, preserving their process state
+during simulation control operations.
+
+\subsection{Interaction with the Execution Core}\label{app:virtual-peripheral-interface}
+
+The main interaction between a Virtual Peripheral and its
+Execution Core is mediated by the \texttt{VrotPE} interface.
+This interface provides access to selected firmware memory
+locations and exposes mechanisms for notifying the Execution
+Core of hardware events. The Peripheral uses these mechanisms
+to reproduce the data exchange and event-driven behavior
+expected from a physical hardware component.
+
+\paragraph{Shared-memory access.}
+
+The Peripheral accesses selected firmware variables through
+the memory references provided by the \texttt{VrotPE} interface.
+These references are resolved during initialization according
+to the variables declared by the Peripheral plugin.
+
+The interface distinguishes between three categories of
+memory references:
+
+\begin{itemize}
+    \item \textbf{Input variables (\texttt{\%INPUT\_VAR}):}
+        locations containing data produced by the firmware and
+        made available for Peripheral access.
+
+    \item \textbf{Output variables (\texttt{\%OUTPUT\_VAR}):}
+        locations that the Peripheral can update to provide
+        data to the firmware.
+
+    \item \textbf{Bidirectional variables (\texttt{\%INOUT\_VAR}):}
+        locations that can be accessed by both the firmware
+        and the Peripheral.
+\end{itemize}
+
+These references point to selected locations within the
+Execution Core's WebAssembly linear memory, which is backed
+by the shared-memory region described in
+Appendix~\ref{app:execution-core-memory}. Since the Execution
+Core and Peripheral processes map the same underlying memory
+region, data can be exchanged without requiring an intermediate
+copy between their address spaces.
+
+For example, a Virtual UART can access a firmware transmission
+buffer to retrieve data to be sent, while writing received data
+into a buffer that the firmware can subsequently read. This
+provides a software mechanism analogous to the direct memory
+access performed by hardware peripherals.
+
+However, shared-memory access does not inherently guarantee
+synchronization between concurrent operations. The participating
+components must use appropriate coordination mechanisms to
+avoid inconsistent accesses to shared data.
+
+\paragraph{Software-to-peripheral triggering.}
+
+A Virtual Peripheral must also be able to react to operations
+performed by the firmware. In a physical system, these operations
+typically involve writes to peripheral control registers or
+other hardware-visible state. Within the simulator, however,
+a write to a location in WebAssembly linear memory does not
+automatically execute the corresponding Peripheral behavior.
+
+To address this, the \texttt{VrotPE} interface provides a
+callback-based mechanism, referred to as a \textit{Trap}.
+During initialization, the Peripheral registers a callback
+associated with the operation it needs to handle. When the
+corresponding firmware operation is intercepted by the
+Execution Core, a notification is sent through the framework's
+IPC mechanism.
+
+The interface receives this notification and invokes the
+registered callback, allowing the Peripheral to react to the
+operation. For example, a Virtual UART can be notified when
+the firmware requests a transmission, after which it processes
+the data available in the shared transmission buffer.
+
+This mechanism allows firmware operations to activate the
+corresponding software-defined hardware behavior without
+requiring the Peripheral to execute inside the WebAssembly
+runtime.
+
+\paragraph{Interrupt generation.}
+
+Virtual Peripherals can also notify the firmware when a
+hardware-related event occurs. For this purpose, the
+\texttt{VrotPE} interface exposes interrupt-triggering
+mechanisms associated with the interrupt lines declared
+by the Peripheral.
+
+When an event requires firmware attention, the Peripheral
+uses the corresponding interrupt trigger to submit an
+interrupt request to the Execution Core. The request is
+forwarded to the Virtual Interrupt Controller (VIC), which
+handles its dispatch to the appropriate firmware interrupt
+handler.
+
+The number of interrupt lines available to a Peripheral
+is determined by its configuration. This allows different
+Peripheral implementations to expose the interrupt
+capabilities required by their modeled hardware functionality.
+
+The interrupt-dispatch mechanism itself is implemented
+by the VIC and is described in
+Appendix~\ref{app:vic-implementation}.
+
+\subsection{Interaction with Virtual Buses}\label{app:virtual-peripheral-bus}
+
+In addition to interacting with the local firmware, a Virtual
+Peripheral can communicate with Peripheral deployments
+associated with other Virtual Boards. This communication is
+provided through a Virtual Bus interface exposed by the
+\texttt{VrotPE} structure.
+
+During initialization, the orchestrator resolves the Virtual
+Bus dependency declared by the Peripheral and provides the
+corresponding interface to the deployment. This interface
+is represented by the \texttt{VrotBusVtable}, which exposes
+the operations required to exchange data through the selected
+Bus implementation.
+
+The Virtual Peripheral uses the function pointers provided
+by this interface to perform communication operations.
+In particular, the \texttt{read\_f} and \texttt{write\_f}
+functions provide the mechanisms for receiving and transmitting
+data through the associated Virtual Bus.
+
+When data arrives from another simulated board, the Peripheral
+reads the incoming payload through the Bus interface and
+updates the appropriate firmware buffer using the shared-memory
+references provided by \texttt{VrotPE}. If the received data
+requires firmware processing, the Peripheral can then request
+an interrupt through the VIC. In the opposite direction,
+the Peripheral can retrieve data prepared by the firmware
+and transmit it through the Virtual Bus.
+
+This organization separates the responsibilities of the
+communication components. The Virtual Peripheral implements
+the behavior of the modeled hardware interface and manages
+its interaction with the local firmware, whereas the Virtual
+Bus provides the transport mechanism connecting compatible
+Peripheral deployments across the simulated system.
+
+\subsection{Summary}\label{app:virtual-peripheral-summary}
+
+A Virtual Peripheral is implemented as an independent runtime
+process instantiated from a reusable plugin blueprint. Its
+interaction with the Execution Core is mediated by the
+\texttt{VrotPE} interface, which provides selected shared-memory
+references, callback-based triggering mechanisms, and interrupt
+requests. When external communication is required, the same
+interface provides access to a Virtual Bus through its
+\texttt{VrotBusVtable}.
+
+These mechanisms allow the Peripheral to reproduce selected
+hardware behavior while remaining independent of the firmware
+execution environment. They also establish the connection
+between local hardware interactions and the communication
+infrastructure used to represent distributed embedded systems.
