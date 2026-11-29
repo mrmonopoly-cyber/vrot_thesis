@@ -122,9 +122,42 @@ different system configurations. Their modular organization separates
 firmware execution, hardware abstraction, and inter-board communication,
 while allowing the simulator to coordinate their interactions.
 
-The following subsections introduce the principles governing these
-components and explain how their interactions allow the simulator to
-reproduce the behavior of a distributed embedded system.
+In addition to these architectural components, the simulator relies on
+runtime mechanisms to connect firmware operations with the corresponding
+software-defined hardware functionalities. Live-patching and firmware
+variable localization provide the means to intercept selected firmware
+operations and access the application state required by the Virtual
+Peripherals.
+
+The following subsections describe the operating principles of the
+Virtual Boards, Virtual Peripherals, and Virtual Buses, followed by the
+runtime mechanisms that connect firmware execution to the simulated
+hardware environment.
 
 \includeSectionThird{subsec_virtual_boards}
 \includeSectionThird{subsec_virtual_peripheral}
+\includeSectionThird{subsec_virtual_bus}
+\includeSectionThird{subsec_interactions}
+
+\vspace{3em}
+The operating principles described in this section establish the
+foundational organization of the simulator. Virtual Boards provide
+independent firmware execution environments through their Execution
+Cores, while Virtual Peripherals reproduce the hardware functionalities
+required by the firmware and interact with the execution environment
+through the Internal Software Interface. Virtual Buses complement
+these local interactions by providing the communication infrastructure
+between Peripheral deployments belonging to different Virtual Boards.
+
+By separating firmware execution, hardware abstraction, and
+inter-board communication into independent components, the simulator
+can represent heterogeneous embedded systems through configurable
+combinations of software-defined elements. Their interactions are
+mediated by explicit interfaces, allowing the components to remain
+independent of one another's internal implementations while cooperating
+to reproduce the functional behavior of a distributed embedded system.
+
+These principles provide the architectural foundation for the
+simulator implementation. The following section examines how the
+described components are organized and coordinated within the
+implemented simulation framework.

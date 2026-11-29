@@ -1,0 +1,153 @@
+\subsection{Virtual Bus}\label{subsec:virtual-bus}
+
+Virtual Buses provide the communication infrastructure
+required to connect Virtual Peripherals belonging to
+different Virtual Boards. They represent the communication
+links found in physical embedded systems, such as UART,
+SPI, CAN, and LIN, allowing independently executing
+nodes to exchange data within the simulated environment.
+
+A Virtual Bus acts as an abstraction layer between
+connected Virtual Peripherals and the underlying
+communication transport. Each Peripheral interacts
+with the Bus through a common interface, which provides
+the operations required to transmit and receive data.
+The actual transport mechanism is determined by the
+selected Bus implementation and remains independent
+of the internal logic of the connected Peripherals.
+
+The association between Virtual Peripherals and Virtual
+Buses is established during simulation initialization.
+The central orchestrator configures the required Bus
+instances and connects the appropriate Peripheral
+deployments according to the simulated system topology.
+During this process, it also enforces the topological
+constraints defined by each Bus implementation, such
+as the maximum number of endpoints that can be attached
+to a communication link. Figure~\ref{fig:bus-initialization}
+illustrates this configuration process, in which the
+orchestrator establishes the connections between
+Peripheral deployments and their corresponding Virtual
+Bus.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        component/.style={
+            draw,
+            rounded corners,
+            minimum width=2.5cm,
+            minimum height=0.8cm,
+            align=center
+        },
+        orchestrator/.style={
+            draw,
+            rounded corners,
+            fill=gray!10,
+            minimum width=11cm,
+            minimum height=4.2cm
+        },
+        bus/.style={
+            component,
+            fill=blue!8,
+            minimum width=2.5cm
+        },
+        peripheral/.style={
+            component,
+            fill=green!8,
+            minimum width=2.5cm
+        },
+        interaction/.style={
+            <->,
+            thick
+        }
+    ]
+
+    % Central Orchestrator boundary
+    \node[orchestrator] (orchestrator) {};
+
+    \node[anchor=north, font=\bfseries]
+        at ([yshift=-0.2cm]orchestrator.north)
+        {Central Orchestrator};
+
+    % Virtual Bus instances owned by the orchestrator
+    \node[bus] (bus1) at ([xshift=-3cm]orchestrator.center)
+        {Virtual Bus 1};
+
+    \node[bus] (bus2) at ([xshift=3cm]orchestrator.center)
+        {Virtual Bus 2};
+
+    \node[bus] (bus3) at ([yshift=-1.2cm]orchestrator.center)
+        {Virtual Bus 3};
+
+    % Peripheral deployments
+    \node[peripheral, below left=1.5cm and 0.3cm of orchestrator]
+        (pe1) {Peripheral 1};
+
+    \node[peripheral, below=1.5cm of orchestrator]
+        (pe2) {Peripheral 2};
+
+    \node[peripheral, below right=1.5cm and 0.3cm of orchestrator]
+        (pe3) {Peripheral 3};
+
+    \node[peripheral, right=1.0cm of pe2]
+        (pe4) {Peripheral 4};
+
+    % Peripheral-to-Bus interactions
+    \draw[interaction] (pe1.north) -- (bus1.south);
+    \draw[interaction] (pe2.north) -- (bus1.south);
+
+    \draw[interaction] (pe2.north east) -- (bus2.south);
+    \draw[interaction] (pe3.north) -- (bus2.south);
+
+    \draw[interaction] (pe4.north) -- (bus3.south);
+
+    \end{tikzpicture}
+    \caption{Central Orchestrator ownership of multiple Virtual Buses and their connections to Virtual Peripheral deployments.}
+    \label{fig:bus-initialization}
+\end{figure}
+
+The separation between the communication interface
+and its underlying transport allows different Bus
+implementations to be integrated without requiring
+changes to the common Peripheral communication model.
+For example, the experimental configuration employs
+a point-to-point Bus implementation based on POSIX
+pipes to connect UART Peripherals belonging to
+different Virtual Boards. This demonstrates how
+inter-board communication can be provided through
+operating-system IPC mechanisms while preserving
+the modularity of the simulation architecture.
+
+Through this abstraction, Virtual Buses complete the
+communication model of the simulator. Together with
+Virtual Boards and Virtual Peripherals, they allow
+distributed embedded configurations to be assembled
+from independently implemented components. The overall
+organization of these elements and their interactions
+is illustrated in Figure~\ref{fig:vrot_scheme_1}, which
+shows how Execution Cores and Virtual Peripherals are
+integrated within the simulation architecture, with
+Virtual Buses providing the communication infrastructure
+between different boards. Further implementation details
+concerning Bus initialization, interface provisioning,
+and transport mechanisms are provided in
+Appendix~\ref{app:virtual-bus}.
+
+\centerimage{vrot_scheme}{General architecture of a simulation instance, highlighting
+    the interaction between Execution Cores and Virtual Peripherals.}
+\label{fig:vrot_scheme_1}
+
+Although this organization provides the structural basis
+for simulating heterogeneous embedded systems, it also
+requires mechanisms to connect firmware execution with
+the software components representing the hardware.
+In particular, firmware operations must be redirected
+to the corresponding simulated functionality, while
+the application state must remain accessible to the
+components involved in the simulation. These runtime
+interactions are addressed by the mechanisms described
+in the following subsection. Further implementation
+details concerning Bus initialization, interface
+provisioning, and transport mechanisms are provided in
+Appendix~\ref{app:virtual-bus}.

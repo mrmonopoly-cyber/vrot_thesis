@@ -302,25 +302,105 @@ interaction is mediated by an interface provided by the simulation
 framework, which exposes the resources and operations required by
 each Peripheral to interact with the firmware execution environment.
 
-The overall organization of the interface within a Virtual Board is
-illustrated in Figure~\ref{fig:vrot_scheme}. The interface connects
-the Execution Core with its associated Virtual Peripherals, providing
-the mechanisms required for data exchange and interrupt requests.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=\textwidth]{vrot_scheme}
-    \caption{General architecture of a simulation instance, highlighting
-    the interaction between Execution Cores and Virtual Peripherals.}
-    \label{fig:vrot_scheme}
-\end{figure}
-
 The interface is exposed to Virtual Peripherals through the
 \texttt{VrotPE} hardware abstraction structure. This structure provides
 the boundary between the Execution Core and the Peripheral
 implementation, allowing the latter to access selected firmware state
 and request hardware-related events without depending on the internal
-implementation of the Execution Core.
+implementation of the Execution Core. Figure~\ref{fig:internal-software-interface}
+illustrates this organization, showing how \texttt{VrotPE} mediates
+the interaction between the two independent processes while providing
+access to selected firmware memory locations and interface operations.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        process/.style={
+            draw,
+            rounded corners,
+            minimum width=6.0cm,
+            minimum height=2.3cm,
+            align=center,
+            fill=gray!8
+        },
+        interface/.style={
+            draw,
+            rounded corners,
+            fill=blue!12,
+            minimum width=4cm,
+            minimum height=1cm,
+            align=center,
+            thick
+        },
+        resource/.style={
+            draw,
+            rounded corners,
+            fill=green!8,
+            minimum width=4.5cm,
+            minimum height=0.65cm,
+            align=center
+        },
+        connection/.style={
+            <->,
+            thick
+        },
+        annotation/.style={
+            font=\small,
+            align=center
+        }
+    ]
+
+    % Execution Core process
+    \node[process] (core) at (0,5) {};
+    \node[font=\bfseries] at ([yshift=-0.25cm]core.north)
+        {Execution Core};
+
+    \node[resource] (firmware) at ([yshift=0.35cm]core.center)
+        {WAMR Runtime};
+
+    \node[resource] (state) at ([yshift=-0.55cm]core.center)
+        {Firmware State (Linear Memory)};
+
+    \node[left=0.15cm of core, font=\small\itshape]
+        {Independent Linux process};
+
+    % VrotPE interface
+    \node[interface] (vrotpe) at (0,2.1)
+        {\textbf{VrotPE}\\Internal Software Interface};
+
+    % Virtual Peripheral process
+    \node[process] (peripheral) at (0,-1.2) {};
+    \node[font=\bfseries] at ([yshift=-0.25cm]peripheral.north)
+        {Virtual Peripheral};
+
+    \node[resource] (implementation) at ([yshift=0.35cm]peripheral.center)
+        {Peripheral Implementation};
+
+    \node[resource] (localstate) at ([yshift=-0.55cm]peripheral.center)
+        {Peripheral State};
+
+    \node[left=0.15cm of peripheral, font=\small\itshape]
+        {Independent Linux process};
+
+    % Interface connections
+    \draw[connection] (state.south) --
+        node[right,annotation]
+        {Selected firmware\\memory access}
+        (vrotpe.north);
+
+    \draw[connection] (vrotpe.south) --
+        node[right,annotation]
+        {Interface operations}
+        (implementation.north);
+
+    % Process boundary separator
+    \draw[dashed, gray] (-3.5,3.35) -- (3.5,3.35);
+    \draw[dashed, gray] (-3.5,0.35) -- (3.5,0.35);
+
+    \end{tikzpicture}
+    \caption{Internal Software Interface between an Execution Core and a Virtual Peripheral.}
+    \label{fig:internal-software-interface}
+\end{figure}
 
 Two main mechanisms are provided through this interface:
 shared-memory access and interrupt triggering.
@@ -657,3 +737,1294 @@ hardware behavior while remaining independent of the firmware
 execution environment. They also establish the connection
 between local hardware interactions and the communication
 infrastructure used to represent distributed embedded systems.
+
+
+\section{Virtual Bus}
+\label{app:virtual-bus}
+
+The Virtual Bus (VBus) provides the communication
+infrastructure connecting Virtual Peripherals belonging
+to different Virtual Boards. It represents the software
+counterpart of the communication media found in physical
+embedded systems, such as UART, SPI, CAN, and LIN.
+Its purpose is to allow independently executing
+Peripheral deployments to exchange data without requiring
+direct access to one another's process memory.
+
+The VBus architecture separates the communication
+interface exposed to Virtual Peripherals from the
+transport mechanism used to transfer data. The central
+orchestrator manages the instantiation and configuration
+of Bus instances, establishes their connections with
+the relevant Peripheral deployments, and provides the
+interfaces required for communication.
+
+\subsection{Architecture and Lifecycle}
+\label{app:virtual-bus-architecture}
+
+Like Virtual Peripherals, Virtual Buses follow a
+blueprint-deployment architecture. A Bus plugin defines
+the configuration and constraints of a reusable Bus
+implementation, while its associated native library
+provides the operations required by an active instance.
+
+The plugin configuration is described through a
+\texttt{config.cfg} manifest. In particular, the
+manifest identifies the plugin type and name, specifies
+the memory required by the Bus implementation, and
+defines the maximum number of Peripheral endpoints
+that can be connected to an instance.
+
+The main configuration parameters are:
+
+\begin{itemize}
+    \item \textbf{\texttt{\%PKG\_TYPE}:}
+        identifies the plugin as a Bus component. Its
+        value must be \texttt{Bus}, allowing the
+        orchestrator to distinguish it from Board
+        and Peripheral plugins.
+
+    \item \textbf{\texttt{\%NAME}:}
+        specifies the identifier of the Bus
+        implementation. Peripheral plugins use this
+        identifier in their \texttt{\%BUS} configuration
+        parameter to declare the required communication
+        protocol.
+
+    \item \textbf{\texttt{\%SIZE}:}
+        specifies the amount of memory, in bytes,
+        required for the internal state of a Bus
+        instance. The orchestrator uses this value
+        when allocating the memory passed to the
+        initialization function.
+
+    \item \textbf{\texttt{\%MAX\_NUM\_CONNETIONS}:}
+        defines the maximum number of Peripheral
+        endpoints that can be attached to a Bus
+        instance. This parameter allows the orchestrator
+        to validate the supported connectivity
+        configuration during the linking phase.
+\end{itemize}
+
+The following listing shows an example configuration
+for a point-to-point UART Bus:
+
+\begin{lstlisting}[
+    style=cfgstyle,
+    caption={Virtual Bus configuration manifest (\texttt{.cfg})},
+    label={lst:vbus-config}
+]
+# Type of the pkg
+%PKG_TYPE
+Bus
+
+# Type Name of the Bus
+%NAME
+P2P_Uart
+
+# Amount of memory the plugin's logic needs in bytes
+%SIZE
+4
+
+# Maximum number of endpoints that can connect to this bus
+%MAX_NUM_CONNETIONS
+2
+\end{lstlisting}
+
+The maximum connection parameter allows the
+implementation to enforce selected topological
+constraints. For example, the point-to-point UART
+implementation limits an instance to two endpoints.
+When the orchestrator establishes the connections,
+the configured limit is checked and additional
+attachments exceeding the supported number are
+rejected.
+
+The plugin also contains a \texttt{lib.so} file,
+implemented as a native shared object for the host
+architecture. This library provides the transport-specific
+logic and the functions required to initialize and
+operate the Bus instance.
+
+The lifecycle of a Bus is initialization-oriented.
+Unlike the Execution Core and Virtual Peripherals,
+a Bus does not require a continuously executing main
+loop. Instead, the orchestrator invokes its initialization
+function to configure the instance and provision the
+resources required by the selected transport. Once
+initialized, the Bus is accessed through its communication
+interface whenever a connected Peripheral needs to
+transmit or receive data.
+
+Depending on the transport implementation, the Bus
+may allocate additional operating-system resources
+or use auxiliary threads to support communication.
+Its internal state and transport resources are managed
+independently of the firmware execution performed
+by individual Virtual Boards. However, the behavior
+of these resources when an endpoint is stopped or
+restarted depends on the specific transport
+implementation.
+
+\subsection{Communication Interface}
+\label{app:virtual-bus-interface}
+
+To allow different Bus implementations to be used
+without requiring transport-specific knowledge from
+the orchestrator or the connected Peripherals, the
+framework defines a standardized C Application Binary
+Interface (ABI). The interface is represented by
+the \texttt{VrotBusVtable} structure, which exposes
+the communication operations through function
+pointers.
+
+Each Bus plugin exports two main functions:
+
+\begin{itemize}
+    \item \textbf{\texttt{init}:}
+        initializes a Bus instance using the memory
+        allocated for its internal state and the
+        identifier of the instance.
+
+    \item \textbf{\texttt{get\_vtable}:}
+        returns the communication interface associated
+        with the initialized Bus instance.
+\end{itemize}
+
+The returned vtable provides two operations:
+
+\begin{itemize}
+    \item \textbf{\texttt{read\_f}:}
+        receives data from the Bus through the
+        selected transport mechanism.
+
+    \item \textbf{\texttt{write\_f}:}
+        transmits data through the Bus to the
+        connected endpoints.
+\end{itemize}
+
+The following listing illustrates the interface
+exported by a Bus plugin:
+
+\begin{lstlisting}[
+    language=C,
+    style=cfgstyle,
+    caption={C ABI interface for Virtual Bus initialization and communication},
+    label={lst:vbus-abi}
+]
+// Standardized initialization function
+int32_t init(void* p_self, const char* name);
+
+// Function returning the Bus interface
+struct VrotBusVtable get_vtable(const void* p_self);
+
+// Virtual Method Table defining the communication interface
+struct VrotBusVtable {
+    int32_t (*read_f)(
+        void* self,
+        uint8_t* data_buffer,
+        size_t data_buffer_size
+    );
+
+    int32_t (*write_f)(
+        void* self,
+        const uint8_t* data_buffer,
+        size_t data_buffer_size
+    );
+};
+\end{lstlisting}
+
+During simulation initialization, the orchestrator
+loads the Bus implementation, initializes the instance,
+and retrieves its vtable. When a Peripheral is attached
+to that instance, the orchestrator provides the
+corresponding interface through the Peripheral's
+\texttt{VrotPE} structure. This mechanism, referred
+to as \textit{dynamic interface provisioning}, allows
+the Peripheral to access the Bus operations without
+depending on the implementation of the underlying
+transport.
+
+Consequently, the Peripheral uses the same
+\texttt{read\_f} and \texttt{write\_f} operations
+regardless of the selected Bus plugin. The function
+pointers resolve to the implementation provided by
+the associated Bus instance, keeping the communication
+contract independent of the transport details.
+
+Figure~\ref{fig:vbus-architecture} illustrates the
+relationship between the orchestrator, the Bus
+implementation, and the connected Peripheral
+deployments, including the provisioning of the
+communication interface.
+
+\centerimage{vbus}{Distributed IPC Architecture and dynamic interface provisioning of the Virtual Bus}
+\label{fig:vbus-architecture}
+
+\subsection{Point-to-Point Transport Implementation}
+\label{app:virtual-bus-p2p}
+
+The experimental implementation uses a point-to-point
+Bus plugin named \texttt{p2p\_bus}. This plugin provides
+a concrete example of how the standardized Bus interface
+can be implemented using operating-system IPC
+mechanisms.
+
+The selected transport is based on POSIX pipes, which
+provide communication channels between the connected
+Peripheral endpoints. Through these channels, data
+written by one endpoint can be transferred to the
+corresponding receiving endpoint without requiring
+direct access to the private memory of the processes
+involved.
+
+The Bus implementation provisions the pipe resources
+during initialization and exposes the corresponding
+communication operations through its
+\texttt{VrotBusVtable}. The connected UART Peripherals
+therefore interact with the Bus through the standard
+\texttt{read\_f} and \texttt{write\_f} functions,
+without directly managing the underlying pipe
+operations.
+
+In this configuration, the Bus is responsible for
+transporting data between the endpoints, while the
+Virtual Peripherals retain responsibility for handling
+the communication according to their local hardware
+behavior. For example, a receiving UART Peripheral
+can retrieve incoming data from the Bus, update the
+corresponding firmware buffer through the
+\texttt{VrotPE} interface, and request an interrupt
+through the Execution Core's Virtual Interrupt
+Controller.
+
+It is important to distinguish the memory allocated
+for the internal state of the Bus from the mechanism
+used to transfer data between endpoints. The
+\texttt{\%SIZE} parameter defines the storage
+required by the Bus implementation, whereas the
+experimental communication path is provided by
+POSIX pipes rather than by a globally shared
+memory region.
+
+This implementation demonstrates how the Virtual Bus
+can connect independently executing Virtual Boards
+through an explicit IPC mechanism while preserving
+a common communication interface for different
+transport implementations.
+
+\subsection{Summary}
+\label{app:virtual-bus-summary}
+
+The Virtual Bus provides a transport-independent
+communication interface for connecting Virtual
+Peripheral deployments across different Virtual
+Boards. Its architecture separates plugin configuration,
+instance initialization, interface provisioning, and
+the underlying data transport.
+
+Through the \texttt{VrotBusVtable}, different Bus
+implementations expose a common set of communication
+operations, allowing Peripherals to transmit and
+receive data without depending on transport-specific
+details. The experimental \texttt{p2p\_bus}
+implementation demonstrates this approach using
+POSIX pipes as its underlying IPC mechanism.
+
+Together with the Execution Core, Internal Software
+Interface, and Virtual Peripheral components, the
+Virtual Bus completes the runtime communication
+architecture required to represent distributed
+embedded-system configurations.
+
+\section{Runtime Firmware Interaction}
+\label{app:runtime-firmware-interaction}
+
+The execution of firmware within the WebAssembly runtime does not
+automatically reproduce the hardware interactions expected by
+the original application. In particular, firmware operations
+targeting physical peripherals cannot directly activate their
+software-defined counterparts, since the corresponding hardware
+is not physically present.
+
+To bridge this gap, the framework introduces two complementary
+runtime mechanisms: inline live-patching and firmware variable
+localization. The former intercepts selected firmware functions
+and redirects their execution to host-defined proxy functions
+or synthesized return sequences. The latter uses debugging
+information to identify firmware variables and resolve their
+locations within the WebAssembly linear memory, making selected
+application state accessible to the orchestrator and Virtual
+Peripherals.
+
+Together, these mechanisms allow the simulation framework to
+intercept hardware-dependent operations and access the firmware
+state required to reproduce their behavior.
+
+\subsection{Live-Patching Through Inline Hooks}
+\label{app:live-patching}
+
+The Execution Core executes target firmware within a
+WebAssembly linear-memory environment hosted by the
+WAMR runtime. However, adapting bare-metal firmware to
+this execution model introduces a semantic gap when
+the application interacts with hardware through
+Memory-Mapped I/O (MMIO).
+
+In a physical embedded system, firmware routines
+interact with hardware by reading and writing MMIO
+registers. These registers reflect the state of
+physical peripherals and may change independently
+of the processor as hardware operations progress.
+Within the simulated Execution Core, the corresponding
+addresses are part of the firmware's linear-memory
+region. In the absence of an associated hardware
+implementation, accesses to these locations do not
+automatically produce peripheral behavior or
+hardware-driven state changes. For example, writing
+to a UART control register does not by itself initiate
+a transmission. Similarly, a firmware routine that
+polls a status register in a \texttt{while} loop may
+remain blocked if the expected status change is never
+produced by the simulation.
+
+To address this semantic gap, the framework provides
+a runtime live-patching mechanism based on inline
+binary hooks. Rather than requiring hardware-dependent
+firmware routines to be statically rewritten to
+implement the simulation, the framework intercepts
+selected functions in the native code generated by
+the WAMR AOT compiler and redirects their execution
+to proxy functions or synthesized return sequences.
+The proxy functions are defined in the simulation
+script and provide the corresponding software-defined
+hardware behavior.
+
+The approach avoids requiring a complete rewrite of
+the firmware's hardware abstraction layer. However,
+the proof-of-concept implementation does require
+certain source-level compatibility adjustments,
+including manually commenting out problematic inline
+assembly that cannot be handled by the compilation
+workflow. The live-patching mechanism therefore
+preserves the original hardware-dependent function
+implementations where possible, rather than implying
+that the entire firmware source remains completely
+unmodified.
+
+Implementing inline hooks across the process boundary
+between the orchestrator and an Execution Core
+introduces several technical requirements:
+
+\begin{enumerate}
+    \item \textbf{Function Localization and Memory Mapping:}
+        WebAssembly functions are identified through
+        module-level function indices rather than
+        absolute host memory addresses. The WebAssembly
+        \texttt{.name} section associates symbolic names
+        with module functions, but runtime patching
+        requires the actual address of the native code
+        generated by the AOT compiler. This address is
+        determined when WAMR loads the module and
+        therefore must be resolved at runtime.
+
+    \item \textbf{Process-Level Memory Isolation:}
+        Each Virtual Board executes in a separate
+        Linux process. Consequently, the orchestrator
+        cannot directly dereference pointers belonging
+        to the child's virtual address space. A
+        mechanism is required to modify the target
+        process's executable memory from outside
+        that process.
+
+    \item \textbf{Proxy Calling Convention:}
+        WAMR's AOT calling convention includes an
+        execution-environment pointer
+        (\texttt{wasm\_exec\_env\_t}) as an additional
+        argument to compiled functions. A proxy
+        function must account for this parameter
+        so that its arguments are interpreted
+        according to the calling convention expected
+        by the generated native code.
+
+    \item \textbf{Dynamic Trampoline Generation:}
+        Once the target address and proxy entry point
+        are known, the framework must generate
+        architecture-specific machine code to redirect
+        execution. The resulting trampoline is written
+        over the target function's entry instructions
+        to transfer control to the proxy or to return
+        a synthesized value directly.
+\end{enumerate}
+
+\subsubsection{Function Localization and Memory Mapping}
+
+Before the orchestrator can install an inline hook,
+it must resolve the runtime address of the target
+function. Standard WebAssembly modules identify
+functions through indices within the module rather
+than through absolute memory addresses. The WebAssembly
+custom \texttt{.name} section can associate a
+source-level C/C++ function name with a WebAssembly
+function, but this information alone does not provide
+the address of the native code generated when the
+module is loaded by WAMR.
+
+When WAMR loads an Ahead-of-Time (AOT) compiled
+module, the runtime maps its generated native code
+into the process's virtual address space. The
+resulting addresses depend on the runtime memory
+layout and may vary between executions, for example
+as a consequence of Address Space Layout Randomization
+(ASLR). Therefore, the framework must resolve
+function addresses from the loaded AOT module rather
+than relying on fixed addresses or static offsets.
+
+To associate firmware function names with their
+runtime locations, the framework uses the WebAssembly
+custom \texttt{.name} section. This section contains
+symbolic names associated with module functions.
+The firmware compilation process is configured to
+preserve this metadata so that the original
+C/C++ function identifiers remain available to
+the runtime. This metadata serves a different purpose
+from the DWARF \texttt{.debug\_info} information
+retained in the AOT artifact, which is used by the
+framework for runtime variable introspection.
+
+The framework also uses a minimally patched version
+of WAMR that exposes an internal iterator API for
+inspecting the loaded AOT functions. Because the
+AOT runtime manages the placement of the generated
+native code, its internal module structures contain
+the information required to associate function
+metadata with the corresponding code locations.
+
+During initialization of the \texttt{WasmVirtualCore},
+the child process uses this API to iterate over the
+loaded AOT functions. For each function, it retrieves
+the available name metadata and the corresponding
+native code pointer. These pointers identify the
+virtual addresses of the generated machine code
+within the address space of that Execution Core.
+
+The extracted mappings are then serialized and
+transmitted through an IPC pipe to the central
+orchestrator. By collecting the mappings for each
+Virtual Board, the orchestrator builds a runtime
+lookup table associating firmware function names
+with their corresponding native code addresses.
+This allows the simulation script to refer to
+hardware-dependent routines symbolically while
+the framework resolves their actual locations
+at runtime.
+
+\centerimage{function_address}{General scheme of function loading}
+
+The extracted addresses are valid within the virtual
+address space of the child process that loaded the
+AOT module. They cannot be treated as ordinary
+pointers in the orchestrator's own address space.
+Consequently, function localization solves the
+problem of identifying the target code, but does
+not by itself provide a means to modify it. The
+framework must additionally establish a mechanism
+for writing to the executable memory of the
+corresponding Virtual Board process.
+
+\subsubsection{Cross-Process Memory Access}
+
+To modify the executable memory of a Virtual Board
+without introducing a custom kernel module or
+requiring a separate debugging process, the framework
+uses the Linux \texttt{proc} pseudo-filesystem
+(\texttt{procfs}) \cite{bovet2005understanding}.
+
+Linux exposes information about running processes
+through process-specific directories under
+\texttt{/proc}, named according to their Process IDs
+(PIDs). Among the interfaces provided for a process
+is the pseudo-file \texttt{/proc/<pid>/mem}, which
+allows an authorized caller to access the target
+process's virtual address space. The file offset
+corresponds to a virtual address in that process,
+allowing a caller with sufficient permissions to
+read or write the memory associated with that
+address \cite{kerrisk2010linux}.
+
+Access to this interface is subject to the kernel's
+process-access and security checks, including
+permissions based on credentials and ptrace-related
+access rules. In the framework's process model, the
+orchestrator creates the Virtual Board processes
+using \texttt{fork}. This establishes a parent-child
+relationship and, under the configured execution
+environment and applicable kernel security policies,
+allows the orchestrator to obtain the required access
+to the child's memory.
+
+Once the target process's memory file has been opened,
+the orchestrator can seek to the virtual address
+reported by the function-localization mechanism and
+write the generated machine-code payload at that
+location. The operation is performed using ordinary
+file I/O on \texttt{/proc/<pid>/mem}, with the
+kernel applying the relevant process-access checks.
+
+During patch installation, the framework suspends
+the relevant execution threads so that they do not
+execute the target code while its entry instructions
+are being modified. Once the write operation is
+complete, execution can resume with the patched
+instructions in place.
+
+This mechanism allows the orchestrator to modify
+the native code of an isolated Virtual Board without
+directly dereferencing the child's pointers in its
+own address space. It therefore provides the
+cross-process memory access required by the
+live-patching mechanism.
+
+\centerimage{proc_mem}{General scheme of Virtual Board memory access}
+\vspace{3em}
+
+\subsubsection{Proxy Function Calling Convention}
+
+After resolving the target function's address and
+establishing cross-process memory access, the
+framework can prepare the code required to redirect
+its execution. A further requirement is ensuring
+that the destination function uses a calling
+convention compatible with the native code generated
+by WAMR's AOT compiler.
+
+When WebAssembly functions are compiled into native
+code by WAMR, the generated function interface
+includes an execution-environment pointer
+(\texttt{wasm\_exec\_env\_t}). This pointer provides
+the runtime context required by the compiled
+function. It is passed as an additional argument
+before the function's original application
+arguments.
+
+For example, consider a firmware function originally
+declared as:
+
+\begin{lstlisting}[language=C]
+void HAL_UART_Transmit(uint8_t* data, uint32_t size);
+\end{lstlisting}
+
+In the calling convention used by the relevant
+WAMR-generated native function, the corresponding
+entry point receives the execution environment
+before the original arguments:
+
+\begin{lstlisting}[language=C]
+void HAL_UART_Transmit(wasm_exec_env_t ctx,
+                       uint8_t* data,
+                       uint32_t size);
+\end{lstlisting}
+
+This additional parameter affects how arguments
+are passed according to the host C ABI. For example,
+under the System V AMD64 ABI, the first integer or
+pointer arguments are passed in registers such as
+\texttt{rdi}, \texttt{rsi}, and \texttt{rdx}.
+With the additional execution-environment argument,
+the context pointer occupies the first argument
+position, while the original \texttt{data} and
+\texttt{size} arguments occupy the subsequent
+positions.
+
+A proxy function that uses only the original firmware
+signature would therefore interpret the received
+register values incorrectly. It could treat the
+execution-environment pointer as the first application
+argument, resulting in invalid pointer access or
+other incorrect behavior. The proxy must consequently
+accept the additional context argument even though
+it is not part of the original firmware function's
+source-level declaration.
+
+To avoid exposing this runtime-specific calling
+convention to simulation developers, the framework
+uses a Rust procedural macro to transform proxy
+function declarations during compilation of the
+simulation script.
+
+Developers define proxy functions using the original
+firmware signature and annotate them with the
+\lstinline|#[sim::board_function]| attribute macro.
+The macro processes the function's Abstract Syntax
+Tree (AST), verifies that it uses the C ABI
+(\texttt{extern "C"}), and generates an implementation
+with the additional
+\texttt{\_\_vrot\_wamr\_ctx: *mut ()} parameter.
+It also generates a corresponding
+\texttt{sim::MarkedFun} constant containing the
+function pointer required by the orchestrator.
+
+The following example illustrates the transformation:
+
+\begin{lstlisting}[language=Rust, caption={AST transformation of a proxy function via procedural macros}]
+% Developer-defined proxy function using the original signature
+#[sim::board_function]
+unsafe extern "C" fn my_custom_dma() -> bool
+{
+    let _ctx = unsafe { sim::get_ctx() };
+    println!("Mocking DMA busy flag");
+    true
+}
+
+// Simplified representation of the generated implementation
+unsafe extern "C" fn __my_custom_dma_impl(
+    __vrot_wamr_ctx: *mut ()
+) -> bool
+{
+    let _ctx = unsafe { sim::get_ctx() };
+    println!("Mocking DMA busy flag");
+    true
+}
+
+#[allow(non_upper_case_globals)]
+pub const my_custom_dma: sim::MarkedFun = sim::MarkedFun
+{
+    func_ptr: __my_custom_dma_impl as *mut ()
+};
+\end{lstlisting}
+
+The generated implementation accepts the additional
+context argument expected by the WAMR-generated
+function interface. The associated \texttt{MarkedFun}
+value exposes its entry point to the orchestrator,
+which uses it as the destination address when
+generating the corresponding trampoline.
+
+Because the simulation script and Virtual Board
+processes are created through \texttt{fork}, the
+proxy code mapping established in the orchestrator
+is inherited by the child process. The proxy function
+pointer therefore identifies the same virtual
+address in the child, allowing the injected jump
+to reach the proxy while executing in the child's
+process context.
+
+This arrangement separates the interface presented
+to simulation developers from the calling convention
+required by the AOT-generated firmware. The procedural
+macro handles the additional parameter, while the
+proxy implementation can retain the original
+application-level function signature.
+
+\centerimage{function_ast}{AST transformation of a proxy function via procedural macros}
+\vspace{1em}
+
+\subsubsection{Dynamic Trampoline Generation}
+
+Once the target function and its corresponding proxy
+entry point have been resolved, the orchestrator
+must generate the machine code used to redirect
+execution. The framework implements a minimal
+Just-In-Time (JIT) assembler for the host architecture,
+with the current implementation targeting
+\texttt{x86\_64}.
+
+When a substitution is requested through the
+simulation script, the JIT assembler generates
+a machine-code payload, referred to as a trampoline.
+For a full function redirection, the generated
+sequence loads the absolute address of the proxy
+function into a register and performs an unconditional
+jump to that address.
+
+For example, the following sequence uses the
+\texttt{rax} register as the jump target:
+
+\begin{lstlisting}[language={[x86masm]Assembler}, caption={JIT-generated assembly trampoline for proxy function redirection}]
+; Entry point of the target function in the Execution Core
+movabs rax, 0x7F9A8B7C6D5E  ; Load the proxy function address
+jmp rax                     ; Transfer control to the proxy
+\end{lstlisting}
+
+The \texttt{movabs} instruction encodes a 64-bit
+immediate address and occupies 10 bytes. The
+\texttt{jmp rax} instruction occupies a further
+2 bytes, resulting in a 12-byte trampoline. The
+orchestrator writes this payload at the target
+function's entry address through the
+\texttt{/proc/<pid>/mem} interface.
+
+When the firmware subsequently invokes the patched
+function, the processor executes the injected
+instructions instead of the original entry
+instructions. Control is transferred to the proxy
+function, which executes as native host code in
+the target process's execution context. Since the
+proxy code mapping is inherited through \texttt{fork},
+its virtual address is the same in the orchestrator
+and the child process, allowing the absolute jump
+target to be resolved in the child's address space.
+
+The live-patching mechanism also supports simpler
+substitutions that do not require transferring
+control to a separate proxy implementation. For
+functions that return a constant value, such as
+a hardware status query or a fixed device identifier,
+the simulation script can request a synthesized
+return sequence. Examples include
+\texttt{ReturnBool(true)}, \texttt{ReturnConstant(0)},
+and \texttt{ReturnVoid}.
+
+For these substitutions, the JIT assembler generates
+instructions that place the required return value
+in the appropriate return register and immediately
+return to the original caller. For example, a
+boolean-returning function can be replaced with
+the following sequence:
+
+\newpage
+\begin{lstlisting}[language={[x86masm]Assembler}, caption={JIT-generated short-circuit trampoline for a boolean return}]
+; Entry point of a hardware polling function
+mov eax, 1                  ; Set the return value to true
+ret                         ; Return to the original caller
+\end{lstlisting}
+
+This short-circuit mechanism allows the firmware to
+obtain a simulated return value without executing
+the original hardware-dependent function body or
+transferring control to a host-defined proxy. It
+is therefore useful for simple polling functions
+and other routines whose behavior can be represented
+by a constant result.
+
+The size of the generated payload imposes an
+important constraint on the target function. The
+patch must fit within the available instructions at
+the function entry without overwriting code belonging
+to another function or other code that must remain
+intact. In the full redirection example, the
+12-byte trampoline requires at least 12 bytes of
+suitable space at the target entry. A shorter
+short-circuit sequence may be used when the
+replacement behavior requires fewer instructions.
+
+The current implementation does not verify that
+the target function provides sufficient safe space
+for the generated patch. In particular, the
+orchestrator does not currently check whether the
+12-byte full-redirection trampoline fits within
+the target function's entry instructions without
+overwriting adjacent or otherwise necessary code.
+Consequently, selecting a target function whose
+entry sequence is shorter than the patch payload
+may result in modification of instructions beyond
+the intended function entry. This is an
+implementation limitation of the current
+proof-of-concept and a check that should be added
+to the patching procedure.
+
+The suitability of a target function therefore
+depends not only on its source-level implementation
+but also on the machine code produced by the AOT
+compiler. In particular, small optimized functions
+may not provide enough space for a full redirection
+trampoline. Such functions require a shorter
+replacement sequence or another patching strategy
+that preserves the surrounding executable code.
+
+\centerimage{jit}{JIT-generated trampoline and function redirection}
+\vspace{1em}
+
+The integration of these mechanisms provides the
+framework with a runtime method for redirecting
+selected hardware-dependent firmware functions.
+Function localization identifies the native code
+generated by WAMR, \texttt{procfs} provides a means
+to modify the target process's memory, procedural
+macros adapt proxy functions to the WAMR calling
+convention, and the JIT assembler generates the
+machine code used for redirection or short-circuit
+returns.
+
+The live-patching pipeline can therefore be
+summarized in three runtime phases, preceded by
+the compile-time preparation of proxy functions:
+
+\begin{itemize}
+    \item \textbf{Mapping:} The patched WAMR runtime
+        extracts function names and their corresponding
+        native code addresses from the loaded AOT
+        module. These mappings are transmitted to
+        the orchestrator through IPC.
+
+    \item \textbf{Synthesis:} The orchestrator uses
+        the target function address and the proxy
+        function pointer, or the requested constant
+        return value, to generate the appropriate
+        machine-code trampoline for the host
+        architecture.
+
+    \item \textbf{Injection:} The orchestrator opens
+        the target process's
+        \texttt{/proc/<pid>/mem} interface and writes
+        the generated payload at the target function's
+        entry address, subject to the applicable
+        operating-system access permissions. The
+        relevant execution threads are suspended
+        during this modification.
+\end{itemize}
+
+When the firmware subsequently executes a patched
+routine, the injected instructions redirect control
+to the selected proxy or return the synthesized
+value. This allows the simulation to provide
+software-defined responses to hardware-dependent
+operations without requiring the corresponding
+physical peripherals to be present.
+
+\subsection{Variable Localization and State Orchestration}
+\label{app:variable-localization}
+
+While dynamic live-patching addresses the semantic
+divergence in firmware control flow, a comprehensive
+simulation also requires access to the firmware's
+internal data state. The central orchestrator must
+be able to locate selected variables and buffers,
+inspect their contents, and, where required, modify
+them during simulation.
+
+As described in the architecture of the Execution
+Core and Virtual Peripherals, the framework uses
+shared memory to expose selected regions of the
+firmware's WAMR linear memory to other processes.
+Virtual Peripherals can therefore access designated
+firmware data structures, such as input and output
+buffers, through pointers provided by their internal
+software interface. The variables to be exposed are
+declared in the peripheral blueprint manifest using
+parameters such as \texttt{\%INPUT\_VAR} and
+\texttt{\%OUTPUT\_VAR}. This arrangement supports
+zero-copy access to the selected shared-memory
+regions, without requiring the corresponding data
+to be copied through an inter-process communication
+channel.
+
+Before these pointers can be established, however,
+the framework must determine where the requested
+variables are located within the firmware's linear
+memory. The orchestrator also requires access to
+variable locations for operations such as inspecting
+status flags, reading buffers, and injecting test data.
+
+The implementation addresses four related requirements:
+
+\begin{enumerate}
+    \item \textbf{Variable Localization and Offset Mapping:}
+        Firmware variables must be identified by their
+        symbolic names and mapped to offsets relative
+        to the base of the WebAssembly linear memory.
+        Since the host address at which the memory is
+        mapped can vary between executions, the
+        framework cannot rely on fixed host virtual
+        addresses.
+
+    \item \textbf{Cross-Process Data Access:}
+        The Execution Core, orchestrator, and Virtual
+        Peripherals operate across process boundaries.
+        The framework must therefore make the relevant
+        memory region accessible to the processes that
+        require it, while exposing only the selected
+        firmware locations to Virtual Peripherals.
+
+    \item \textbf{Memory Access and Data Manipulation:}
+        Once a variable's location has been resolved,
+        the framework needs an interface for reading
+        and writing its contents. This interface must
+        support the data types and buffer representations
+        used by the simulation, while leaving
+        synchronization responsibilities explicit
+        when multiple processes may access the same
+        memory concurrently.
+
+    \item \textbf{Contextual State Access within Proxy Functions:}
+        A proxy function invoked through live-patching
+        executes as native host code in the Execution
+        Core process. It must be able to recover the
+        WAMR execution context and use it to locate
+        the relevant firmware memory and variable
+        metadata.
+\end{enumerate}
+
+\subsubsection{Variable Localization and Offset Mapping}
+
+In conventional bare-metal firmware, the compilation
+and linking process assigns addresses to global
+variables and static objects. These objects are
+commonly placed in sections such as \texttt{.data}
+and \texttt{.bss}, with their final locations
+determined by the linker script.
+
+When firmware is compiled to WebAssembly, addressable
+objects such as C/C++ global variables and static
+buffers are represented within the module's
+linear-memory model. Linear memory is a contiguous,
+byte-addressable region whose addresses are expressed
+as offsets from its base. Consequently, the host
+virtual address of a firmware variable is not a
+fixed property of the compiled module: it depends
+on the address at which the runtime maps the
+linear-memory backing region.
+
+When WAMR instantiates the AOT module within the
+Execution Core, its linear memory is backed by the
+POSIX shared-memory region provided through the
+custom allocator, as described in
+Appendix~\ref{app:execution-core-memory}. The region
+is mapped into the host process's virtual address
+space. Its virtual base address may differ between
+executions and may also differ between processes
+mapping the same shared-memory object. The framework
+therefore resolves variables using offsets relative
+to the linear-memory base, rather than storing
+absolute host pointers in the variable metadata.
+
+To associate firmware variable names with their
+offsets, the framework uses DWARF debugging
+information. The localization process consists of
+two stages: preserving the required metadata during
+compilation and extracting the relevant variable
+locations at runtime.
+
+\begin{enumerate}
+    \item \textbf{Compile-Time Metadata Preservation:}
+
+        The localization mechanism relies on retaining
+        debugging information throughout the firmware
+        compilation pipeline. When the original C/C++
+        firmware is compiled into a WebAssembly
+        (\texttt{.wasm}) module using the LLVM toolchain,
+        the compiler is configured to generate DWARF
+        debugging information \cite{dwarf2017standard}.
+        This information describes source-level symbols,
+        types, and object locations, and is included in
+        the WebAssembly module using custom sections
+        \cite{haas2017bringing}.
+
+        The WebAssembly module is subsequently translated
+        into host-native code by the WAMR AOT compiler
+        (\texttt{wamrc}). The framework configures this
+        stage to retain the relevant DWARF information
+        in the resulting AOT artifact. This is necessary
+        because the variable-localization mechanism
+        depends on the debugging information being
+        available after AOT compilation.
+
+        The retained DWARF information allows the
+        framework to associate source-level variable
+        identifiers with their locations in the
+        WebAssembly memory model. For the addressable
+        global objects used by the simulation, these
+        locations provide the relative offsets needed
+        to resolve their positions within linear memory.
+
+        \centerimage{dwarf_wamr}{Preservation of DWARF debugging information through the WAMR AOT compilation pipeline}
+        \vspace{1em}
+
+    \item \textbf{Runtime Offset Extraction and Shared Glossary:}
+
+        With the debugging information retained in the
+        AOT artifact, the framework can extract variable
+        locations before deploying the corresponding
+        Virtual Board. The central orchestrator loads
+        the AOT artifact and parses its DWARF debugging
+        sections. It extracts the names and relative
+        locations of the global variables required by
+        the simulation and organizes them into a
+        lookup structure referred to as the
+        \textit{shared glossary}.
+
+        The glossary is made available through POSIX
+        shared memory so that the relevant framework
+        components can consult the same variable metadata.
+        It stores symbolic identifiers and their
+        corresponding linear-memory offsets, rather
+        than treating host virtual addresses as
+        permanent variable locations. This distinction
+        allows each process to derive a valid pointer
+        using the base address at which the shared
+        linear-memory region is mapped in its own
+        address space.
+
+        The glossary supports three principal operations:
+
+        \begin{itemize}
+            \item \textbf{Proxy Function State Access:}
+                A proxy function invoked through an inline
+                hook may need to inspect or modify firmware
+                state to implement the behavior of a
+                simulated hardware operation. It can use
+                the glossary to resolve a variable's
+                offset and combine it with the relevant
+                linear-memory base address to obtain
+                a pointer to the corresponding data.
+
+            \item \textbf{Simulation Script Actuation:}
+                The simulation script can use the
+                framework's state-access interface to
+                inspect variables and modify selected
+                firmware data during execution. Examples
+                include checking a status flag or writing
+                a test value into a firmware buffer.
+                The glossary provides the symbolic
+                name-to-offset mapping required by
+                these operations.
+
+            \item \textbf{Virtual Peripheral Memory Mapping:}
+                Virtual Peripherals require access to
+                selected firmware buffers. The orchestrator
+                consults the glossary to resolve the
+                offsets of variables declared in the
+                peripheral manifest. It then uses these
+                locations to configure the peripheral's
+                interface with pointers into the
+                Virtual Board's shared linear memory.
+        \end{itemize}
+\end{enumerate}
+
+This process separates variable identification from
+runtime address resolution. The glossary records
+the variable locations in terms of linear-memory
+offsets, while each process uses its own mapping
+of the shared memory region to obtain the
+corresponding host pointer.
+
+\subsubsection{Cross-Process Memory Access and Data Manipulation}
+
+Once variable offsets have been extracted, the
+framework must make the corresponding data accessible
+to the components that use it. This is achieved
+through the shared-memory arrangement described in
+Appendix~\ref{app:execution-core-memory}.
+
+The Execution Core uses a POSIX shared-memory
+region as the backing storage for the firmware's
+linear memory. The region can also be mapped into
+the address spaces of other framework processes.
+Since the same underlying memory is accessible
+through these mappings, a process with an appropriate
+pointer can read or modify the corresponding data
+without transferring a separate copy through IPC.
+
+The glossary provides the symbolic mapping needed
+to identify a variable, while the shared-memory
+mapping provides access to its contents. Given a
+variable's offset and the base address of the
+linear-memory region in a particular process, the
+framework can calculate the corresponding
+process-local pointer. In simplified form, the
+address resolution is:
+
+\[
+    \text{address} = \text{linear-memory base} + \text{offset}
+\]
+
+The resulting pointer is meaningful within the
+virtual address space of the process in which it
+was resolved. Other processes must use their own
+mapping base address when deriving pointers to
+the same shared-memory locations.
+
+The framework uses this mechanism for two main
+forms of access:
+
+\begin{enumerate}
+    \item \textbf{Orchestrator-Level State Access:}
+
+        The orchestrator can resolve variable locations
+        and use its shared-memory mapping to inspect or
+        modify firmware data. This supports operations
+        such as reading status flags, checking buffer
+        contents, and injecting test values from the
+        simulation script.
+
+    \item \textbf{Virtual Peripheral Data Access:}
+
+        A Virtual Peripheral receives pointers to the
+        specific firmware variables declared in its
+        blueprint manifest. These pointers refer to
+        locations in the shared linear-memory region.
+        The peripheral can consequently operate on
+        the selected firmware buffers directly, without
+        requiring a separate copy of their contents.
+        This is the zero-copy data path used for
+        operations such as simulated DMA buffer access.
+\end{enumerate}
+
+The shared-memory arrangement provides access to the
+same underlying data, but it does not by itself
+guarantee that concurrent operations are synchronized.
+If the Execution Core, orchestrator, or a Virtual
+Peripheral accesses a variable while another process
+is modifying it, the resulting behavior depends on
+the access pattern and any synchronization used by
+the application or framework. Similarly, ordinary
+pointer reads and writes should not be assumed to be
+atomic. The shared-memory mechanism therefore provides
+the means for cross-process data access, while
+consistency and synchronization remain separate
+concerns.
+
+This design also does not expose the entire firmware
+memory indiscriminately to every Virtual Peripheral.
+The orchestrator resolves the variables declared by
+each peripheral and supplies the corresponding
+selected pointers through the peripheral interface.
+The scope of a peripheral's access is therefore
+determined by the variables made available to
+that deployment.
+
+\subsubsection{Contextual State Access within Proxy Functions}
+
+As described in the live-patching mechanism, the
+WAMR AOT calling convention passes an execution-
+environment pointer (\texttt{wasm\_exec\_env\_t})
+as the first argument to compiled firmware functions.
+The procedural macro used for proxy functions adapts
+their signatures to accept this additional context
+argument. When an inline trampoline transfers control
+to a proxy, the execution-environment pointer is
+passed along with the original application arguments.
+
+The framework uses this context to connect a proxy
+function to the state of the corresponding Virtual
+Board. It provides an architecture-specific helper,
+\texttt{get\_ctx()}, implemented using a low-level
+naked function, to recover the execution-environment
+pointer passed to the proxy. The helper relies on
+the calling convention used by the current
+WAMR-generated code and host architecture.
+
+After recovering the execution environment, the
+proxy uses the WAMR C API function
+\texttt{wasm\_runtime\_get\_user\_data()} to retrieve
+the user data associated with the runtime instance.
+During Execution Core initialization, the framework
+associates this user-data field with the shared-memory
+context required by the proxy. This context provides
+access to the relevant linear-memory base and the
+shared variable glossary.
+
+The recovered state is wrapped in a Rust structure
+called \texttt{UserCtx}. This wrapper provides a
+higher-level interface for resolving firmware
+variables by their source-level identifiers.
+For example, a call of the form:
+
+\begin{lstlisting}[language=Rust]
+ctx.get_var_ptr::<T>("filename", "var_name")
+\end{lstlisting}
+
+uses the supplied identifiers to perform the
+following operations:
+
+\begin{enumerate}
+    \item It looks up the requested variable in the
+        shared glossary.
+    \item It retrieves the variable's relative offset
+        within the linear-memory region.
+    \item It combines the offset with the relevant
+        linear-memory base address.
+    \item It returns a host pointer typed as \texttt{T}
+        to the resolved location.
+\end{enumerate}
+
+The returned pointer allows the proxy to access the
+corresponding firmware data from native host code.
+The operation does not require the proxy to parse
+DWARF information itself or manually calculate
+variable offsets.
+
+The following example illustrates this mechanism
+in a simulated DMA-related UART interrupt handler.
+The proxy resolves a receive buffer, its associated
+size, an argument pointer, and a firmware callback
+from the shared variable glossary. It then uses
+these values to perform the corresponding
+firmware-level operation.
+
+\begin{lstlisting}[language=Rust, caption={State orchestration through contextual pointer resolution in a proxy function}]
+#[sim::board_function]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sp_dma_uart_irq_handler() {
+    // Recover the execution context injected by WAMR
+    let ctx = unsafe { sim::get_ctx() };
+
+    // Resolve firmware variables through the shared glossary
+    let m_uart_rx_buffer =
+        ctx.get_var_ptr::<u8>(STAR4_F4_FILE, "m_uart_rx_buffer");
+    let star4_rx_args =
+        ctx.get_var_ptr::<ffi::c_void>(STAR4_F4_FILE, "star4_rx_args");
+
+    // Read the receive-buffer size
+    let m_uart_rx_size = unsafe {
+        *ctx.get_var_ptr::<u32>(STAR4_F4_FILE, "m_uart_rx_size")
+    };
+
+    // Resolve the firmware callback pointer
+    #[allow(nonstandard_style)]
+    type star4_rx_callback_t =
+        unsafe extern "C" fn(*const u8, u32, *mut ffi::c_void);
+
+    let star4_rx_proc = ctx.get_var_ptr::<star4_rx_callback_t>(
+        STAR4_F4_FILE,
+        "star4_rx_proc"
+    );
+
+    // Invoke the callback if the resolved pointer is non-null
+    if !star4_rx_proc.is_null() {
+        unsafe {
+            (*star4_rx_proc)(
+                m_uart_rx_buffer,
+                m_uart_rx_size,
+                star4_rx_args
+            )
+        }
+    }
+}
+\end{lstlisting}
+
+The \texttt{UserCtx} abstraction hides the variable
+lookup and offset arithmetic from the developer
+implementing the proxy. The proxy can therefore
+refer to firmware state using symbolic identifiers
+and use the resulting pointers to implement
+software-defined hardware behavior.
+
+This mechanism connects the control-flow interception
+provided by live-patching with access to the firmware's
+data state. A proxy can consequently do more than
+return a fixed value: it can inspect firmware buffers,
+update selected state variables, and interact with
+other firmware data structures as part of the
+simulated hardware operation.
+
+\centerimage{sim_ctx}{Simulation context}
+\vspace{1em}
+
+The variable-localization and state-orchestration
+mechanisms provide the framework with access to
+selected firmware data across its process boundaries.
+DWARF metadata supplies the symbolic variable locations,
+the shared-memory arrangement makes the corresponding
+data accessible to the relevant processes, and
+\texttt{UserCtx} provides proxy functions with an
+interface for resolving firmware variables at runtime.
+
+Together with live-patching, these mechanisms allow
+the framework to intercept selected hardware-dependent
+operations and access the firmware state needed to
+implement their simulated behavior. They do not,
+by themselves, guarantee race-free access or
+synchronize concurrent modifications; these
+properties depend on the synchronization mechanisms
+used by the simulation and firmware.
