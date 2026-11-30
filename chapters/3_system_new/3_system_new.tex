@@ -9,3 +9,27 @@
 \includeSectionThird{principle}
 \includeSectionThird{validation}
 \includeSectionThird{experiment}
+
+\section*{Summary}
+
+This chapter presented the design and implementation of
+the simulator based on the Compiled-SIL model. It first
+described the operating principles and the roles of the
+main architectural components: Virtual Boards, Virtual
+Peripherals, and Virtual Buses. It then examined how
+the implementation realizes the responsibilities
+defined by the model, identifying the mechanisms that
+are implemented, the aspects that remain partial, and
+the limitations of the current prototype.
+
+Finally, an end-to-end experiment demonstrated the
+functional integration of these components through a
+communication scenario involving two Virtual Boards.
+The experiment exercised firmware execution, runtime
+function interception, direct access to selected
+firmware state, software interrupt handling, and
+inter-board communication. Overall, the results
+establish a functional proof of concept for the
+proposed architecture, while leaving timing accuracy,
+repeated-message reliability, and scalability as
+open limitations.

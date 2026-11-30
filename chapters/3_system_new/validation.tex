@@ -113,13 +113,17 @@ this region as the backing storage for firmware application
 memory, while other simulator components can map the
 same region into their own process address spaces.
 
-This organization provides two complementary properties.
-First, firmware executes within the memory model exposed
-by WebAssembly rather than directly accessing arbitrary
-host process memory. Second, the shared backing region
-allows selected firmware data to be accessed by the
-orchestrator and associated Virtual Peripherals without
-requiring data transfers between separate memory buffers.
+This organization provides two complementary properties:
+
+\begin{enumerate}
+    \item Firmware executes within the memory model exposed
+        by WebAssembly rather than directly accessing arbitrary
+        host process memory.
+    \item Shared backing region
+        allows selected firmware data to be accessed by the
+        orchestrator and associated Virtual Peripherals without
+        requiring data transfers between separate memory buffers.
+\end{enumerate}
 
 The implementation therefore provides the memory
 abstraction and sharing mechanisms required by the
@@ -214,6 +218,15 @@ by the conceptual model.
 Further implementation details concerning interrupt
 dispatch, worker management, and execution coordination
 are provided in Appendix~\ref{app:vic-implementation}.
+
+The Execution Core provides the environment in which
+firmware is executed and asynchronous events are
+delivered. However, the hardware functionalities
+required by the firmware are implemented outside this
+environment, by independent Virtual Peripheral
+processes. The following subsection examines how these
+Peripherals are deployed, coordinated, and connected
+to the Execution Core.
 
 \subsection{Virtual Peripheral}
 \label{subsec:virtual-peripherals-implementation}
@@ -414,6 +427,16 @@ Consequently, the implementation provides functional
 event signaling without reproducing the complete timing
 and preemption semantics of physical hardware.
 
+Through these mechanisms, Virtual Peripherals provide
+the software-defined hardware functionality required
+by firmware and exchange data and events with their
+associated Execution Cores. When communication must
+extend beyond a single Virtual Board, however, the
+interaction requires an additional mechanism to connect
+Peripheral deployments belonging to different boards.
+The following subsection examines how the Virtual Bus
+provides this inter-board communication infrastructure.
+
 \subsection{Virtual Bus}
 
 The Virtual Bus implements the communication mechanism
@@ -594,3 +617,18 @@ POSIX IPC. Support for alternative transport
 mechanisms, more general network topologies, and
 stronger lifecycle independence remains outside
 the scope of the current implementation.
+
+\vspace{3em}
+
+The validation of the three main architectural components
+has examined how the implemented mechanisms address the
+responsibilities defined by the conceptual model, as
+well as the limitations of the current implementation.
+To complement this component-level assessment, an
+end-to-end experiment is conducted to demonstrate how
+the Execution Cores, Virtual Peripherals, and Virtual
+Bus operate together within a single simulation
+instance. The experiment focuses on a distributed
+communication scenario involving multiple Virtual
+Boards and provides a functional demonstration of
+their integration.

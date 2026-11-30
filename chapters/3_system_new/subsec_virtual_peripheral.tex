@@ -13,13 +13,18 @@ A Virtual Peripheral interacts with the Execution Core through
 the Internal Software Interface introduced in
 Appendix~\ref{app:pe-interface}. This interface provides two
 complementary mechanisms for interaction with the firmware
-execution environment. First, it exposes selected firmware
-memory locations, allowing the Peripheral to exchange data
-with the firmware through shared memory. Second, it provides
-mechanisms for requesting interrupt delivery through the
-Virtual Interrupt Controller (VIC), which dispatches the
-corresponding interrupt to the firmware. These interactions
-are illustrated in Figure~\ref{fig:peripheral-core-interaction}.
+execution environment:
+
+\begin{enumerate}
+    \item Exposes selected firmware memory locations, allowing
+        the Peripheral to exchange data with the firmware through
+        shared memory.
+    \item Provides mechanisms for requesting interrupt delivery
+        through the Virtual Interrupt Controller (VIC), which
+        dispatches the corresponding interrupt to the firmware.
+\end{enumerate}
+
+These interactions are illustrated in Figure~\ref{fig:peripheral-core-interaction}.
 Together, they allow Peripheral events to be communicated
 to the firmware through an event-driven interaction model,
 without requiring the Peripheral implementation to be part
@@ -230,9 +235,13 @@ boards.
 \end{figure}
 
 The resulting architecture separates three responsibilities:
-firmware execution is provided by the Execution Core, hardware
-functionality is represented by Virtual Peripherals, and
-inter-board communication is handled through Virtual Buses.
+
+\begin{itemize}
+    \item Firmware execution is provided by the Execution Core.
+    \item Hardware functionality is represented by Virtual Peripherals.
+    \item Inter-board communication is handled through Virtual Buses.
+\end{itemize}
+
 This organization allows the simulator to assemble heterogeneous
 embedded configurations from independently implemented
 components, while preserving the interactions required by
