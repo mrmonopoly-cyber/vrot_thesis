@@ -1,30 +1,56 @@
 %!TEX root = ../main.tex
 
-% \begin{abstract}
-%     The exponential growth in the size and complexity of embedded software, driven by demands for
-%     connectivity, advanced automation, and real-time processing has fundamentally transformed
-%     system engineering. This expansion is particularly evident in the automotive industry, where
-%     modern vehicles require over 100 million lines of code to manage safety-critical features
-%     \cite{antinyan2020revealing}. Diagnosing pure software logic errors
-%     in these massive environments is notoriously difficult, as application logic is frequently
-%     entangled with hardware register operations. Traditionally, this architectural coupling
-%     forces engineers to rely on physical target boards for testing, turning minor software bugs
-%     into costly diagnostic bottlenecks \cite{elyaacoub2023timing}. While modern practices
-%     advocate for decoupling logic from hardware, refactoring massive legacy systems is often
-%     economically and practically unfeasible.
-% 
-%     To bridge this gap, this paper uses a firmware rehosting
-%     \cite{clements2020halucinator} methodology to execute and test unmodified,
-%     hardware-dependent embedded codebases on a standard Linux host. The proposed framework
-%     leverages WebAssembly (Wasm) as a highly scalable, sandboxed execution
-%     environment \cite{haas2017bringing}. To achieve hardware independence without altering the
-%     original source code, the system employs dynamic binary instrumentation via trampoline-based
-%     inline hooking \cite{hunt1999detours}. This technique intercepts hardware-specific function
-%     calls at runtime, dynamically redirecting execution flow to user-defined routines to
-%     construct a synthetic Hardware Abstraction Layer (HAL) \cite{clements2020halucinator} on the
-%     fly. By injecting this abstraction layer at any arbitrary depth of the firmware stack, the
-%     framework enables comprehensive Software-in-the-Loop (SIL) testing and accurate modeling of
-%     multi-board communications. Ultimately, this approach delivers a highly scalable testing
-%     environment that isolates software logic bugs and verifies system-level interconnectivity,
-%     completely eliminating the need for physical target hardware or source-code modifications.
-% \end{abstract}
+\begin{abstract}
+
+The simulation of heterogeneous embedded systems presents
+several challenges arising from the diversity of hardware
+architectures, peripheral interfaces, and communication
+mechanisms involved. Existing approaches often rely on
+physical development boards or emulation environments
+designed around specific processor architectures, making
+it difficult to reproduce distributed embedded
+configurations in a unified and flexible environment.
+This thesis investigates these limitations and explores
+an alternative approach based on firmware rehosting and
+software-defined hardware components.
+
+The work first examines the problem in the context of
+existing embedded-system simulation and firmware
+rehosting techniques, identifying the main requirements
+and challenges involved in representing heterogeneous
+systems without relying on their physical hardware.
+The problem is then restricted to a set of architectural
+assumptions and reduced to an abstract model composed
+of three main elements: an execution environment for
+firmware, software representations of hardware
+peripherals, and communication mechanisms connecting
+independent system components. This model establishes
+the responsibilities and interactions required to
+represent a distributed embedded system while abstracting
+away from processor-specific execution and physical
+hardware details.
+
+Based on this model, the thesis presents the design and
+implementation of a simulator using Linux-based process
+isolation, WebAssembly-based firmware execution, runtime
+function interception, shared-memory state exchange,
+and software interrupt handling. The implementation
+is evaluated against the architectural responsibilities
+defined by the model, distinguishing the mechanisms
+that are fully implemented from those that remain
+partial or outside the scope of the current prototype.
+An end-to-end experiment involving multiple Virtual
+Boards demonstrates the integration of firmware
+execution, Virtual Peripherals, asynchronous events,
+and inter-board communication.
+
+Finally, the thesis discusses the results and limitations
+of the proposed approach, including its dependence on
+host operating-system scheduling, the absence of
+cycle-accurate timing, and the restrictions imposed
+by firmware compatibility and the current implementation.
+The conclusions identify possible directions for future
+research towards a more complete and general simulation
+environment for heterogeneous embedded systems.
+
+\end{abstract}
